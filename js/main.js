@@ -1,0 +1,132 @@
+// Shell: navigation, header, events, start-up.
+const VIEWS = { today: ['Today', TODAY, 'today'], body: ['Body', BODYV, 'body'], history: ['History', HIST, 'history'], setup: ['Settings', SETUP, 'setup'] };
+let today = D.key(), problem = null, raf = 0;
+
+function header() {
+  const st = Store.status(), t = D.key();
+  const save = Store.ready() ? `<button type="button" class="save ${st.s}" data-act="saveInfo" aria-label="Save status: ${st.t}">${icon(st.s === 'ok' ? 'check' : 'cloud', 16)}<span>${st.t}</span></button>` : '';
+  if (S.view !== 'today') return `<div class="hrow"><h1>${VIEWS[S.view][0]}</h1>${save}</div>`;
+  const name = S.date === t ? 'Today' : S.date === D.add(t, -1) ? 'Yesterday' : S.date === D.add(t, 1) ? 'Tomorrow' : D.fmt(S.date, { weekday: 'long' });
+  return `<div class="hrow">${btn('prev', icon('left'), { cls: 'ib', label: 'Previous day' })}<label class="date"><h1>${name}</h1><span>${esc(D.fmt(S.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</span><input id="pick" type="date" value="${S.date}" aria-label="Choose a date"></label>${btn('next', icon('right'), { cls: 'ib', label: 'Next day' })}${S.date === t ? '' : btn('now', 'Today', { cls: 'sec' })}<span class="sp"></span>${save}</div>`;
+}
+function draw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }
+function render() {
+  setLook(Store.settings());
+  morph($('#top'), header());
+  const keep = new Set(Object.keys(VIEWS));
+  morph($('#nav'), [...keep].map(k => `<a href="#${k}" data-k="${k}" class="${S.view === k ? 'on' : ''}" ${S.view === k ? 'aria-current="page"' : ''}>${icon(VIEWS[k][2], 24)}<span>${VIEWS[k][0]}</span></a>`).join(''));
+  const m = $('#main'), sign = self.CLOUD && Cloud.st.loaded && (!Cloud.st.user || Cloud.st.recover || S.again);
+  document.body.classList.toggle('out', !!sign);
+  if (sign) { morph(m, SIGN.html()); return; }
+  if (!Store.ready()) {
+    if (problem) morph(m, `<div class="wait"><b>${esc(problem[0])}</b><p>${esc(problem[1])}</p></div>`);
+    return;
+  }
+  if (self.CLOUD && !Object.keys(Store.backup().settings).length && !Object.keys(Store.days()).length && !S.skip) { morph(m, welcome()); return; }
+  if (S.view === 'body') S.cw = Math.min(m.clientWidth, 1200) - (innerWidth >= 700 ? 88 : 64);
+  morph(m, `<div class="view" data-k="v-${S.view}">${VIEWS[S.view][1].html()}</div>`);
+}
+// First run: bring in the starter file or a backup.
+const welcome = () => `<div class="empty wel" data-k="wel"><b>Welcome to your dashboard</b><p>Load your starter file or a backup to bring in your targets and settings.</p><label class="pri file">Load a file<input id="imp" type="file" accept=".json,.txt,application/json,text/plain"></label>${btn('skip', 'Start without one', { cls: 'sec' })}</div>`;
+function go(v) { if (location.hash !== '#' + v) location.hash = v; else route(); }
+function route() {
+  const v = location.hash.slice(1), nv = VIEWS[v] ? v : 'today', ch = nv !== S.view;
+  S.view = nv; Store.flush(); render(); if (ch) $('#main').scrollTop = 0;
+}
+
+let toastT = 0;
+function toast(msg, undo) {
+  const t = $('#toast'); t.replaceChildren(); const s = document.createElement('span'); s.textContent = msg; t.append(s);
+  if (undo) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.onclick = () => { undo(); t.classList.remove('on'); }; t.append(b); }
+  t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), undo ? 8000 : 2600);
+}
+function ask(title, text, opts) {
+  const d = $('#dlg'); d.innerHTML = `<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="acts">${opts.map((o, i) => `<button type="button" class="${o[2] || 'pri'}" data-i="${i}">${esc(o[0])}</button>`).join('')}<button type="button" class="sec" data-i="x">${opts.length ? 'Cancel' : 'Close'}</button></div>`;
+  d.onclick = e => { const b = e.target.closest('[data-i]'); if (e.target !== d && !b) return; d.close(); if (b && b.dataset.i !== 'x') opts[+b.dataset.i][1](); };
+  d.showModal();
+}
+function bad(el, msg) { el.setAttribute('aria-invalid', 'true'); el.focus(); toast(msg); setTimeout(() => el.removeAttribute('aria-invalid'), 2600); }
+
+Object.assign(ACT, {
+  skip() { S.skip = true; draw(); },
+  prev() { S.date = D.add(S.date, -1); draw(); }, next() { S.date = D.add(S.date, 1); draw(); }, now() { S.date = D.key(); draw(); }, date(k) { S.date = k; draw(); },
+  saveInfo() { const st = Store.status(); if (st.act) return ACT[st.act](); if (st.s === 'ok') toast(st.at ? `Everything is ${self.CLOUD ? 'synced. Last checked' : 'saved. Last change'} at ${st.at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : 'Everything is saved.'); else { toast(st.why || 'Saving now.'); Store.flush(); if (self.CLOUD) Cloud.sync(); } }
+});
+
+// Turn what was typed into a stored value. Returns {v}, {bad}, or {wait} while unfinished.
+function parse(f, raw) {
+  const [scope, path, type, lo, hi, name] = f.split('|');
+  if (type === 'text') { const v = raw.slice(0, +hi || 4000); return { scope, path, v: v.trim() === '' ? (+lo > 0 ? undefined : null) : v, bad: v.trim() === '' && +lo > 0 ? `${name} can’t be empty.` : null }; }
+  if (type === 'sel') return { scope, path, v: raw || null }; if (type === 'seln') return { scope, path, v: +raw };
+  if (type === 'date') return raw && !D.valid(raw) ? { bad: 'Choose a full date.' } : { scope, path, v: raw || null };
+  let v = num(raw);
+  if (v === null) return scope === 'goal' ? { bad: `${name} needs a number.` } : { scope, path, v: null };
+  const out = x => (type === 'weight' ? U.w(x) : type === 'len' ? U.l(x) : nf(x)), unit = type === 'weight' ? ' ' + U.wUnit() : type === 'len' ? ' ' + U.lUnit() : type === 'pct' ? '%' : '';
+  if (!Number.isNaN(v)) { if (type === 'weight') v = U.wIn(v); if (type === 'len') v = U.lIn(v); v = type === 'int' ? Math.round(v) : Math.round(v * 1000) / 1000; }
+  if (Number.isNaN(v) || v < +lo - 1e-6 || v > +hi + 1e-6) return { bad: `${name} should be between ${out(+lo)} and ${out(+hi)}${unit}. Not saved.` };
+  return { scope, path, v };
+}
+function commit(el) {
+  const r = parse(el.dataset.f, el.value); el.toggleAttribute('data-bad', !!r.bad); if (r.bad) return r.bad;
+  const t = D.key(), k = r.scope === 'logday' && S.date > t ? t : S.date;
+  if (r.scope === 'set') Store.set(r.path, r.v);
+  else if (r.scope === 'goal') Store.set(`goals.${t}.${r.path}`, r.v);
+  else Store.setDay(k, r.path, r.v);
+  return null;
+}
+document.addEventListener('input', e => {
+  const el = e.target; if (!el.dataset) return;
+  if (el.dataset.f && el.nodeName !== 'SELECT' && el.type !== 'date') commit(el);
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.id === 'pick') { if (D.valid(el.value)) { S.date = el.value; el.blur(); draw(); } return; }
+  if (el.id === 'imp') { if (el.files[0]) importFile(el.files[0]); el.value = ''; return; }
+  if (el.dataset.f && (el.nodeName === 'SELECT' || el.type === 'date')) { const b = commit(el); if (b) toast(b); }
+});
+document.addEventListener('focusout', e => {
+  const el = e.target; if (!el.dataset || !el.dataset.f) return;
+  const b = parse(el.dataset.f, el.value).bad; if (b) toast(b); el.removeAttribute('data-bad');
+  Store.flush(); setTimeout(draw, 0);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.target.nodeName !== 'INPUT') return;
+  if (/^nf-/.test(e.target.id)) ACT.addFood(); else if (e.target.id === 'nw') ACT.addWater(); else e.target.blur();
+});
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset.arg, b); });
+function tip(e) {
+  const c = e.target.closest && e.target.closest('.chart'); document.querySelectorAll('.chart').forEach(x => { if (x !== c) hideTip(x); }); if (!c) return;
+  const pts = JSON.parse(c.dataset.pts), x = e.clientX - c.getBoundingClientRect().left; if (!pts.length) return;
+  const p = pts.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)), g = $('.cur', c), t = $('.tip', c);
+  g.style.display = ''; g.children[0].setAttribute('x1', p.x); g.children[0].setAttribute('x2', p.x); g.children[1].setAttribute('cx', p.x); g.children[1].setAttribute('cy', p.y);
+  t.hidden = false; t.textContent = p.t; const s = document.createElement('span'); s.textContent = p.s; t.append(s);
+  t.style.left = Math.max(0, Math.min(c.clientWidth - t.offsetWidth, p.x - t.offsetWidth / 2)) + 'px'; t.style.top = Math.max(0, p.y - t.offsetHeight - 14) + 'px';
+}
+function hideTip(c) { $('.cur', c).style.display = 'none'; $('.tip', c).hidden = true; }
+document.addEventListener('pointermove', tip); document.addEventListener('pointerdown', tip);
+
+function wake() { const t = D.key(); if (t !== today) { if (S.date === today) S.date = t; today = t; } draw(); }
+document.addEventListener('visibilitychange', () => { Store.flush(); if (!document.hidden) wake(); });
+addEventListener('pagehide', () => Store.flush()); addEventListener('online', () => { Store.flush(); draw(); }); addEventListener('offline', draw);
+addEventListener('hashchange', route); addEventListener('resize', draw); setInterval(() => { if (D.key() !== today) wake(); }, 30000);
+
+async function start(saved) {
+  if (saved && saved.date) Object.assign(S, { date: saved.date === saved.today ? D.key() : saved.date, metric: saved.metric, period: saved.period });
+  S.view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'today';
+  Store.on(draw); render();
+  const slow = setTimeout(() => { problem = ['Still connecting', 'Your saved data hasn’t loaded yet. Check your connection. This will open by itself as soon as it answers.']; draw(); }, 10000);
+  Store.on(() => { if (Store.ready()) { clearTimeout(slow); problem = null; } });
+  const lost = () => { problem = ['Your data can’t be opened here', 'Close the dashboard and open it again. Nothing you saved has been lost.']; if (Store.ready()) toast('Connection to your saved data was lost. Close and reopen the dashboard.'); draw(); };
+  if (!self.claude || !claude.use) { clearTimeout(slow); problem = ['Open this from your Claude account', 'Your data is stored privately there, so this page only works on claude.ai or in the Claude app while you are signed in.']; return draw(); }
+  claude.use('downloads').then(d => { S.downloads = d; }, () => {});
+  const db = await claude.use('db').catch(() => null);
+  if (!db && self.CLOUD) { clearTimeout(slow); problem = ['This device isn’t letting the app save', 'Turn off Private Browsing, or free up some storage, then open the dashboard again.']; return draw(); }
+  if (!db) { clearTimeout(slow); problem = ['Sign in to see your dashboard', 'Your data is private to your Claude account. Sign in on this device, then open the dashboard again.']; return draw(); }
+  if (self.CLOUD) Cloud.on(draw);
+  Store.connect(db, lost); draw();
+  const put = v => { for (const k in v || {}) { const el = document.getElementById(k); if (el) el.value = v[k]; } };
+  if (saved && saved.drafts) { const f = () => { if (Store.ready()) setTimeout(() => { put(saved.drafts); saved.drafts = null; }, 60); }; Store.on(f); }
+}
+const hot = self.claude && claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ date: S.date, today, metric: S.metric, period: S.period, drafts: Object.fromEntries([...document.querySelectorAll('[data-draft]')].filter(e => e.value).map(e => [e.id, e.value])) }));
+if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
