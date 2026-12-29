@@ -50,6 +50,14 @@ const BODYV = {
     A.v.tint = (getComputedStyle(document.documentElement).getPropertyValue('--accent').match(/[\da-f]{2}/gi) || ['e0', '70', '5a']).slice(0, 3).map(x => parseInt(x, 16) / 255);
     if (key !== A.key) { A.key = key; A.fit = want.map(([m, l]) => Avatar.shape(m, l)); A.v.set(A.fit); } else A.v.draw();
   },
+  // Body fat and muscle, one above the other over the same dates. Separate scales, because % and kg don't share one.
+  comp(days, today) {
+    const one = (m, color) => {
+      const all = C.series(days, m).filter(q => q.k <= today), from0 = S.period === 'all' ? (all[0] ? all[0].k : today) : D.add(today, 1 - S.period), from = D.diff(from0, today) < 6 ? D.add(today, -6) : from0, ser = all.filter(q => q.k >= from), u = bUnit(m), un = u === '%' ? '%' : ' ' + u, last = ser[ser.length - 1], a = ser.map(q => ({ k: q.k, v: bOut(m, q.v), avg: bOut(m, C.avg(all, q.k)) })), d = a.length > 1 ? a[a.length - 1].avg - a[0].avg : null;
+      return `<div class="cmpg" data-k="cg-${m}" style="--accent:${color}"><div class="hd2"><h3>${BODY[m].n}</h3><span class="sp"></span>${last ? `<span class="mut"><b>${bTxt(m, last.v)}${un}</b>${d == null ? '' : `, average ${sgn(d)}${un} since ${D.short(a[0].k)}`}</span>` : ''}</div>${a.length ? chart('cg' + m, { from, to: today, dots: a, line: a.map(q => ({ k: q.k, v: q.avg })), goal: null, unit: u, width: S.cw || 320 }) : `<p class="mut">${all.length ? `Nothing in this period. Your latest is ${bTxt(m, all[all.length - 1].v)}${un} on ${D.fmt(all[all.length - 1].k, { day: 'numeric', month: 'short', year: 'numeric' })}. Choose a longer period to see it.` : 'Nothing logged yet. Type it in below, or bring in your Withings file.'}</p>`}</div>`;
+    };
+    return `<section class="card wide" data-k="comp"><h2>Body fat and muscle mass</h2><div class="seg" role="group" aria-label="Time period">${[[7, '7 days'], [30, '30 days'], [90, '90 days'], ['all', 'All time']].map(([k, n]) => btn('period', n, { arg: k, cls: S.period === k ? 'on' : '', extra: `aria-pressed="${S.period === k}"` })).join('')}</div>${one('fat', 'var(--c-kcal)')}${one('muscle', 'var(--c-workout)')}<p class="mut">Dots are your readings and the line is the 7-day average. Tap or drag to read a day. Scale readings shift with hydration, so follow the line over several weeks.</p></section>`;
+  },
   html() {
     const s = Store.settings(), days = Store.days(), today = D.key(), p = s.profile || {}, m = S.metric, u = bUnit(m);
     const all = C.series(days, m), from0 = S.period === 'all' ? (all[0] ? all[0].k : today) : D.add(today, 1 - S.period);
@@ -66,13 +74,14 @@ const BODYV = {
     const d = S.date > today ? today : S.date, b = Store.day(d).body || {}, est = s.estimates || {}, h = p.height;
     const recs = Object.keys(days).filter(k => entries(days[k].body).length).sort().reverse(), shown = recs.slice(0, S.recs);
     return `<div class="grid two">${this.model(s, days, today)}${self.CLOUD ? P.card(days) : ''}
-    <section class="card wide" data-k="trend"><div class="pills" role="group" aria-label="Measurement">${Object.entries(BODY).map(([k, v]) => btn('metric', v.n, { arg: k, cls: 'pill' + (k === m ? ' on' : ''), extra: `aria-pressed="${k === m}"` })).join('')}</div>
+    <section class="card wide" data-k="trend"><div class="pills" role="group" aria-label="Measurement">${['weight', 'fat', 'muscle', 'lean', 'waist', 'hip', 'thigh', 'arm', 'chest'].map(k => [k, BODY[k]]).map(([k, v]) => btn('metric', v.n, { arg: k, cls: 'pill' + (k === m ? ' on' : ''), extra: `aria-pressed="${k === m}"` })).join('')}</div>
       <div class="figs"><div><strong>${last ? bTxt(m, last.v) : m === 'weight' && p.startWeight != null ? U.w(p.startWeight) : '–'}</strong><small>${u} ${last ? 'on ' + D.short(last.k) : m === 'weight' && p.startWeight != null ? 'starting weight' : 'nothing logged'}</small></div>
       <div><strong>${avg == null ? '–' : bTxt(m, avg)}</strong><small>7-day average${avg != null && prev != null ? `, ${sign(bOut(m, avg) - bOut(m, prev))} on last week` : ''}</small></div>
       <div><strong>${pct == null ? '–' : sign(pct) + '%'}</strong><small>since first entry</small></div></div>
       <div class="seg" role="group" aria-label="Time period">${[[7, '7 days'], [30, '30 days'], [90, '90 days'], ['all', 'All time']].map(([k, n]) => btn('period', n, { arg: k, cls: S.period === k ? 'on' : '', extra: `aria-pressed="${S.period === k}"` })).join('')}</div>
       ${dots.length ? chart('ch', { from, to: today, dots, line, goal: goal == null ? null : bOut(m, goal), unit: u, width: S.cw || 320 }) + `<p class="mut">${m === 'weight' ? 'Dots are weigh-ins. The line is the 7-day average, which matters more than any single day.' : 'Dots are your own entries.'}</p>` : `<div class="empty"><b>${all.length ? 'Nothing in this period' : 'No entries yet'}</b><p>${all.length ? 'Choose a longer period to see earlier entries.' : m === 'lean' ? 'Lean mass appears once a day has both weight and body fat.' : 'Your first entry will start this chart.'}</p></div>`}
     </section>
+    ${this.comp(days, today)}
     <section class="card" data-k="log"><h2>Log for ${d === today ? 'today' : D.short(d)}</h2>
       <p class="mut">Only fill in what you measured. Your plan suggests weight 2 to 3 mornings a week, and waist, hips and thighs every 2 weeks.</p>
       <div class="two-f">${Object.entries(BODY).map(([k, v]) => field(`logday|body.${k}|${v.t}|${v.lo}|${v.hi}|${v.n}`, b[k] != null ? bTxt(k, b[k]) : '', { label: v.n, unit: bUnit(k), ph: k === 'lean' && C.bodyVal(Store.day(d), 'lean') != null ? bTxt('lean', C.bodyVal(Store.day(d), 'lean')) + ' worked out' : '' })).join('')}</div></section>

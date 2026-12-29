@@ -91,7 +91,7 @@ function chart(id, { from, to, dots, line, goal, unit, goalName = 'Goal', width 
   }
   if (goal != null) g += `<line class="goal" x1="${L}" x2="${W - R}" y1="${y(goal).toFixed(1)}" y2="${y(goal).toFixed(1)}"/><text class="gl" x="${W - R}" y="${(y(goal) - 6).toFixed(1)}" text-anchor="end">${esc(goalName)} ${nf(goal, 1)}</text>`;
   const path = line.length > 1 ? `<path class="ln" d="${line.map((p, i) => `${i ? 'L' : 'M'}${x(p.k).toFixed(1)} ${y(p.v).toFixed(1)}`).join('')}"/>` : '';
-  const pts = dots.map(p => `<circle class="dot" cx="${x(p.k).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4"/>`).join('');
+  const pts = dots.map(p => `<circle class="dot" cx="${x(p.k).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${dots.length > 45 ? 2.5 : 4}"/>`).join('');
   const data = dots.map(p => ({ x: +x(p.k).toFixed(1), y: +y(p.v).toFixed(1), t: `${nf(p.v, 1)} ${unit}`, s: D.short(p.k) + (p.avg != null ? `, average ${nf(p.avg, 1)}` : '') }));
   return `<div class="chart" id="${id}" data-pts="${esc(JSON.stringify(data))}"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Chart with ${dots.length} entries">${g}${path}${pts}<g class="cur" style="display:none"><line y1="${T}" y2="${H - B}"/><circle r="6"/></g></svg><div class="tip" hidden></div></div>`;
 }
