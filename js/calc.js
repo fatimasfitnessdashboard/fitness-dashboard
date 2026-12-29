@@ -8,13 +8,13 @@ const BODY = {
   thigh: { n: 'Thigh', t: 'len', lo: 25, hi: 120 }, arm: { n: 'Arm', t: 'len', lo: 12, hi: 80 }, chest: { n: 'Chest', t: 'len', lo: 50, hi: 200 },
   fat: { n: 'Body fat', t: 'pct', lo: 5, hi: 65 }, lean: { n: 'Lean mass', t: 'weight', lo: 20, hi: 150 }
 };
-const CARDS = { food: 'Food', water: 'Water', supps: 'Supplements', get focus() { const s = Store.settings(), f = focusOf(s, S.date); return (s.focus || {}).name || (f && f.name) || 'Supplement tracker'; }, workout: 'Workout', treadmill: 'Treadmill', steps: 'Steps', weight: 'Weight', sleep: 'Sleep and recovery', note: 'Notes' };
-const SECTIONS = { Nutrition: ['food', 'water', 'supps', 'focus'], Training: ['workout', 'treadmill', 'steps'], 'Body and wellness': ['weight', 'sleep', 'note'] };
+const CARDS = { food: 'Food', water: 'Water', workout: 'Training', steps: 'Steps', cal: 'Activity calendar', habits: 'Habit tracker', supps: 'Supplements', weight: 'Weight', sleep: 'Sleep and recovery', note: 'Notes' };
+const WIDE = ['cal', 'habits'];
 const DEFAULTS = {
   goals: { '2000-01-01': { kcal: 2000, protein: 100, water: 3000, steps: 10000, sessions: 3 } },
   habits: { kcal: true, protein: true, water: true, steps: true, workout: true, supps: true, weight: false },
   profile: {}, estimates: {}, schedule: {}, supps: {}, stepPlan: {}, units: { weight: 'kg', length: 'cm' },
-  look: { mode: 'black', tint: 'coral' }, cards: {}
+  look: { mode: 'glass', tint: 'coral' }, cards: {}
 };
 const C = {
   goals(s, d) {
@@ -58,7 +58,7 @@ const C = {
     const p = C.parts(s, d, day).filter(x => !x.skip); if (!p.length) return 0;
     return p.reduce((t, x) => t + Math.max(0, Math.min(1, x.credit ?? x.p)), 0) / p.length;
   },
-  logged: day => !!(day && (day.steps != null || entries(day.lifts).length || entries(day.photos).length || day.note || entries(day.tread).length || entries(day.well).length || C.acts(day).length || entries(day.water).length || entries(day.food).length || entries(day.body).length || entries(day.supps).some(([, v]) => v))),
+  logged: day => !!(day && (day.steps != null || entries(day.lifts).length || entries(day.photos).length || day.note || entries(day.tread).length || entries(day.well).length || entries(day.habits).length || C.acts(day).length || entries(day.water).length || entries(day.food).length || entries(day.body).length || entries(day.supps).some(([, v]) => v))),
   sessions: (days, d) => D.week(d).reduce((t, k) => t + C.acts(days[k] || {}).filter(a => STRENGTH.includes(a)).length, 0),
   // Lean mass is worked out from weight and body fat of the same day unless typed in.
   bodyVal(day, m) {

@@ -36,6 +36,7 @@ const U = {
 };
 
 const ICON = {
+  cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/><path d="M8.500 14h.01M12 14h.01M15.500 14h.01M8.500 17h.01M12 17h.01" stroke-width="2.200"/>', habits: '<circle cx="12" cy="12" r="8.500"/><path d="m8.500 12.300 2.500 2.500 4.700-5"/>',
   treadmill: '<path d="M3 18.500h13.500L19 5h-3.500M3 21h17"/><path d="M6 14.500h8"/>', sleep: '<path d="M19.500 14A8 8 0 0 1 10 4.500 8 8 0 1 0 19.500 14z"/>', focus: '<circle cx="12" cy="12" r="8.500"/><path d="m8.500 12.300 2.500 2.500 4.700-5"/>',
   train: '<path d="M4 9.5v5M7 7v10M17 7v10M20 9.5v5M7 12h10"/>', home: '<path d="M4 11.500 12 5l8 6.500V20h-5.500v-5h-5v5H4z"/>', more: '<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="2.600"/>', minus: '<path d="M5.500 12h13"/>',
   camera: '<path d="M4 8.500h3.500L9 6h6l1.500 2.500H20V19H4z"/><circle cx="12" cy="13.500" r="3.300"/>',

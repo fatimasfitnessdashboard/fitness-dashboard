@@ -1,12 +1,12 @@
 // Settings: everything that can be changed without touching code.
 const ACCENTS = { coral: '#e0705a', purple: '#a78bfa', rose: '#e58fb0', blue: '#7fb0f0', teal: '#67c5b8', gold: '#d9b36c' };
-const THEMES = { black: 'Black', charcoal: 'Charcoal', light: 'Light' };
+const THEMES = { glass: 'Glass', black: 'Black', charcoal: 'Charcoal', light: 'Light' };
 const SUNITS = ['g', 'mg', 'mcg', 'IU', 'ml', 'capsule', 'tablet', 'drops'], TIMES = ['Any time', 'Morning', 'With lunch', 'Afternoon', 'With dinner', 'Evening', 'Before bed'];
 const sel = (f, val, opts, label) => `<label class="fld"><span>${label}</span><span class="box"><select id="s-${f.split('|')[1].replace(/\W/g, '_')}" data-f="${f}">${opts.map(([v, n]) => `<option value="${esc(v)}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></span></label>`;
 const sw = (act, arg, on, label) => `<button type="button" class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="${act}" data-arg="${arg}" data-k="${act + arg}"><span>${label}</span><i></i></button>`;
 const SETUP = {
   html() {
-    const s = Store.settings(), t = D.key(), g = C.goals(s, t), p = s.profile || {}, e = s.estimates || {}, on = { ...DEFAULTS.habits, ...Object.fromEntries(entries(s.habits)) }, co = cardSections(s).flatMap(q => q.cards);
+    const s = Store.settings(), t = D.key(), g = C.goals(s, t), p = s.profile || {}, e = s.estimates || {}, on = { ...DEFAULTS.habits, ...Object.fromEntries(entries(s.habits)) }, co = cardOrder(s);
     const wv = v => (v == null ? '' : U.w(v)), wu = U.wUnit(), lu = U.lUnit();
     const plan = ['p1', 'p2', 'p3', 'p4'];
     const bk = `<section class="card" data-k="backup"><h2>Backup</h2><p class="mut">Last backup: ${s.lastBackup ? esc(new Date(s.lastBackup).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })) : 'never'}. A backup file holds everything you have logged, your settings${self.CLOUD ? ' and your photos' : ''}. Keep it somewhere private.</p>
@@ -16,7 +16,7 @@ const SETUP = {
       ${field('goal|kcal|int|800|6000|Calories', g.kcal, { label: 'Calories', unit: 'kcal' })}${field('goal|protein|int|20|400|Protein', g.protein, { label: 'Protein', unit: 'g' })}${field('goal|water|int|250|8000|Water', g.water, { label: 'Water', unit: 'ml' })}${field('goal|steps|int|500|60000|Steps', g.steps, { label: 'Steps' })}${field('goal|sessions|int|1|14|Strength sessions', g.sessions, { label: 'Strength sessions a week' })}${field('set|profile.goalWeight|weight|30|250|Goal weight', wv(p.goalWeight), { label: 'Goal weight', unit: wu })}</div></section>
     <section class="card" data-k="you"><h2>About you</h2><div class="two-f">${field('set|profile.startWeight|weight|30|250|Starting weight', wv(p.startWeight), { label: 'Starting weight', unit: wu })}${field('set|profile.height|len|100|230|Height', p.height == null ? '' : U.l(p.height), { label: 'Height', unit: lu })}${field('set|profile.age|int|13|110|Age', p.age, { label: 'Age' })}<label class="fld"><span>Plan start date</span><span class="box"><input id="s-start" type="date" data-f="set|profile.start|date|||Start date" value="${esc(p.start || '')}"></span></label></div></section>
     <section class="card" data-k="score"><h2>What counts in your daily score</h2><p class="mut">The score is the average of these. Going up to 10% over your calorie target still counts in full. Rest days leave workouts out.</p><div class="sws">${Object.entries(HABITS).map(([k, n]) => sw('habit', k, on[k], n)).join('')}</div></section>
-    <section class="card" data-k="cards"><h2>Today’s cards</h2><p class="mut">Hide what you don’t use and put the rest in your order. Moving the first card of a section up moves the whole section.</p><div class="ord">${co.map((c, i) => `<div data-k="o-${c.id}" class="${c.hidden ? 'off' : ''}">${sw('cardShow', c.id, !c.hidden, CARDS[c.id])}${btn('cardUp', icon('up', 18), { cls: 'ib', arg: c.id, label: `Move ${CARDS[c.id]} up`, dis: i === 0 })}${btn('cardDown', icon('down', 18), { cls: 'ib', arg: c.id, label: `Move ${CARDS[c.id]} down`, dis: i === co.length - 1 })}</div>`).join('')}</div></section>
+    <section class="card" data-k="cards"><h2>Today’s cards</h2><p class="mut">Hide what you don’t use and put the rest in your order.</p><div class="ord">${co.map((c, i) => `<div data-k="o-${c.id}" class="${c.hidden ? 'off' : ''}">${sw('cardShow', c.id, !c.hidden, CARDS[c.id])}${btn('cardUp', icon('up', 18), { cls: 'ib', arg: c.id, label: `Move ${CARDS[c.id]} up`, dis: i === 0 })}${btn('cardDown', icon('down', 18), { cls: 'ib', arg: c.id, label: `Move ${CARDS[c.id]} down`, dis: i === co.length - 1 })}</div>`).join('')}</div></section>
     <section class="card wide" data-k="supps"><h2>Supplements</h2><p class="mut">Removing one keeps your past records of it.</p><div class="sups">${C.supps(s, t).map(([id, v]) => `<div class="sup" data-k="${id}">${field(`set|supps.${id}.name|text|1|60|Name`, v.name, { label: 'Name', cls: 'g' })}${field(`set|supps.${id}.dose|num|0|100000|Dose`, v.dose, { label: 'Dose', ph: 'Not set' })}${sel(`set|supps.${id}.unit|sel`, v.unit, SUNITS.map(x => [x, x]), 'Unit')}${sel(`set|supps.${id}.time|sel`, v.time, TIMES.map(x => [x, x]), 'When')}${sel(`set|supps.${id}.freq|seln`, v.freq || 1, [1, 2, 3, 4].map(x => [x, x + '×']), 'Per day')}${btn('delSupp', icon('x', 18), { cls: 'ib', arg: id, label: 'Remove ' + v.name })}</div>`).join('')}</div>${btn('addSupp', icon('plus', 18) + 'Add a supplement', { cls: 'sec' })}</section>
     <section class="card" data-k="sched"><h2>Weekly schedule</h2><div class="two-f">${DAYS.map((n, i) => sel(`set|schedule.${i}|sel`, (s.schedule || {})[i], [['', 'Nothing planned'], ...Object.entries(ACTS)], n)).join('')}</div></section>
     <section class="card" data-k="sp"><h2>Step build-up</h2><p class="mut">Marked on your step bar as a gentler goal on the way to your full target. Clear a row to drop it.</p>${plan.map(k => { const v = (s.stepPlan || {})[k] || {}; return `<div class="two-f" data-k="${k}">${field(`set|stepPlan.${k}.week|int|1|104|Week`, v.week, { label: 'From plan week' })}${field(`set|stepPlan.${k}.steps|int|500|60000|Steps`, v.steps, { label: 'Average steps' })}</div>`; }).join('')}</section>
@@ -29,7 +29,7 @@ const SETUP = {
   }
 };
 const setLook = s => {
-  const r = document.documentElement; r.dataset.look = THEMES[s.look.mode] ? s.look.mode : 'black';
+  const r = document.documentElement; r.dataset.look = THEMES[s.look.mode] ? s.look.mode : 'glass';
   r.style.setProperty('--accent', s.look.mode === 'light' ? `color-mix(in srgb, ${ACCENTS[s.look.tint] || ACCENTS.coral} 72%, #1a1030)` : ACCENTS[s.look.tint] || ACCENTS.coral);
 };
 Object.assign(ACT, {
@@ -50,9 +50,8 @@ Object.assign(ACT, {
   }
 });
 function moveCard(k, by) {
-  const g = cardSections(Store.settings()).map(x => x.cards.map(c => c.id)), a = g.findIndex(x => x.includes(k)), x = g[a], i = x.indexOf(k);
-  if (x[i + by]) [x[i], x[i + by]] = [x[i + by], x[i]]; else if (g[a + by]) [g[a], g[a + by]] = [g[a + by], g[a]]; else return;
-  const l = g.flat(); Store.patch('app/settings', { cards: Object.fromEntries(l.map((id, n) => [id, { order: n }])) });
+  const l = cardOrder(Store.settings()).map(c => c.id), i = l.indexOf(k); if (!l[i + by]) return; [l[i], l[i + by]] = [l[i + by], l[i]];
+  Store.patch('app/settings', { cards: Object.fromEntries(l.map((id, n) => [id, { order: n }])) });
 }
 function copyBackup(text) {
   ask('Saving files isn’t available here', 'You can copy the backup instead and paste it into a note, then save it as a .json file later.', [['Copy backup', async () => { try { await navigator.clipboard.writeText(text); Store.set('lastBackup', new Date().toISOString()); toast('Backup copied'); } catch { toast('Copying was blocked. Please try again.'); } }]]);

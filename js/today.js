@@ -12,15 +12,15 @@ const TODAY = {
       <div class="parts">${parts.map(p => `<div class="part" data-k="${p.id}"><span class="pn">${HABITS[p.id]}</span>${p.of && p.id !== 'supps' ? `<span class="pc">${Math.round(p.p * 100)}%</span>` : ''}<span class="pt"><b>${esc(p.txt)}</b>${p.of ? ` / ${p.of}` : ''}</span>${bar(p.p, HCOL[p.id])}</div>`).join('') || '<p class="mut">Choose which habits count in Settings.</p>'}</div>
     </section>`;
     const x = { s, d, day, days, g, future };
-    const secs = cardSections(s).map(q => ({ ...q, cards: q.cards.filter(c => !c.hidden) })).filter(q => q.cards.length).map(q => `<section class="sec-t ${q.cards.length > 2 ? 'w' : ''}" data-k="s-${q.cards[0].id}"><h2>${q.name}</h2><div class="rail">${q.cards.map(c => this.tile(c.id, x)).join('')}</div></section>`).join('');
+    const tiles = cardOrder(s).filter(c => !c.hidden).map(c => this.tile(c.id, x)).join('');
     return `<div class="week" role="group" aria-label="This week">${week}</div>
       ${future ? '<p class="note">This day hasn’t started yet, so you can see the plan but not log anything.</p>' : ''}
-      ${this.nudge(s, days, today)}${hero}<div class="secs">${secs}</div>${this.lastBackup(s)}`;
+      ${this.nudge(s, days, today)}${hero}<div class="tiles">${tiles}</div>${this.lastBackup(s)}`;
   },
   tile(id, x) {
     const b = this[id](x);
-    return `<article class="tile" data-k="c-${id}"><div class="th"><b style="color:${b.color}">${icon(id, 18)}</b><span>${esc(CARDS[id])}</span><button type="button" class="plus" data-act="open" data-arg="${id}" aria-label="Open ${esc(CARDS[id].toLowerCase())}"><i>${icon(x.future ? 'right' : 'plus', 17)}</i></button></div>
-      <div class="val ${b.txt ? 'txt' : ''}">${b.val}</div><p class="mut">${b.sub}</p>${b.p == null ? '' : bar(b.p, b.color, b.mark)}${b.quick && !x.future ? `<div class="q">${b.quick}</div>` : b.foot ? `<p class="mut ln2">${b.foot}</p>` : ''}</article>`;
+    return `<article class="tile ${WIDE.includes(id) ? 'w' : ''}" data-k="c-${id}">${b.under || ''}<div class="th"><b style="color:${b.color}">${icon(id, 18)}</b><span>${CARDS[id]}</span><button type="button" class="plus" data-act="open" data-arg="${id}" aria-label="Open ${CARDS[id].toLowerCase()}"><i>${icon(x.future || WIDE.includes(id) ? 'right' : 'plus', 17)}</i></button></div>
+      ${b.tile || `<div class="val ${b.txt ? 'txt' : ''}">${b.val}</div><p class="mut">${b.sub}</p>${b.p == null ? '' : bar(b.p, b.color, b.mark)}${b.extra || ''}${b.quick && !x.future ? `<div class="q">${b.quick}</div>` : b.foot ? `<p class="mut ln2">${b.foot}</p>` : ''}`}</article>`;
   },
   // Everything for one card: full figures, entries to edit, and the form to add more.
   sheet() {
@@ -50,12 +50,16 @@ const TODAY = {
       body: `<div class="figs four"><div><strong>${nf(f.kcal)}</strong><small>of ${nf(g.kcal)} kcal</small></div>${['protein', 'carbs', 'fat'].map(k => `<div><strong>${nf(f[k])} g</strong><small>${k === 'protein' ? `of ${nf(g.protein)} protein` : k}</small></div>`).join('')}</div>${pl.length ? `<div class="recs">${pl.map(x => FOOD.row(x, future, 'q-')).join('')}</div>` : ''}${rows ? `<div class="rows">${rows}</div>` : ''}
       ${future ? '' : FOOD.form('', false)}${btn('goFood', 'Open Food', { cls: 'sec' })}` };
   },
-  workout({ s, d, day, days, g, future }) {
-    const acts = C.acts(day), pl = C.planned(s, d), n = C.sessions(days, d), t = g.sessions;
-    const what = acts.length ? acts.map(a => ACTS[a]).join(', ') : pl ? (pl === 'rest' ? 'Rest day planned' : `${ACTS[pl]} planned`) : 'Nothing planned';
-    return { color: 'var(--c-workout)', sub: `${n} of ${t} strength sessions this week`, val: what, txt: 1, p: n / t, quick: (pl && pl !== 'rest' && pl !== 'treadmill' && L.prog(s, pl) && !acts.includes(pl) ? btn('work', L.log(day, pl) ? 'Continue' : 'Start', { cls: 'pill go', arg: pl }) : '') + (pl && ACTS[pl] ? btn('act', `${acts.includes(pl) ? icon('check', 14) : ''}<span>${acts.includes(pl) ? 'Done' : 'Mark done'}</span>`, { cls: 'pill' + (acts.includes(pl) ? ' on' : ''), arg: pl, label: `${ACTS[pl]} done`, extra: `aria-pressed="${acts.includes(pl)}"` }) : ''),
-      body: `<div class="dots" aria-hidden="true">${Array.from({ length: Math.max(t, n) }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}<span>${n} of ${t} strength sessions this week</span></div>
-      <p class="lbl">What did you do? Pick all that apply.</p><div class="chips">${Object.entries(ACTS).map(([k, v]) => btn('act', `${acts.includes(k) ? icon('check', 16) : ''}${v}`, { cls: 'chip' + (acts.includes(k) ? ' on' : ''), arg: k, dis: future, extra: `aria-pressed="${acts.includes(k)}"` })).join('')}</div>` };
+  // Strength, home, treadmill and rest in one card. Each logged workout shows its result and opens in Training.
+  workout(x) {
+    const { s, d, day, days, g, future } = x, acts = C.acts(day), pl = C.planned(s, d), n = C.sessions(days, d), t = g.sessions, tr = this.treadmill(x), gym = pl && pl !== 'rest' && pl !== 'treadmill';
+    const what = acts.length ? acts.map(a => ACTS[a]).join(', ') : pl ? (pl === 'rest' ? 'Rest day' : ACTS[pl]) : 'Nothing planned', done = acts.includes(pl), logs = WK.filter(w => L.log(day, w));
+    return { color: 'var(--c-workout)', sub: tr.mins ? `${nf(tr.mins)} min on the treadmill` : acts.length ? 'Done' : pl ? 'Planned' : 'Tap to log something', val: what, txt: 1, extra: `<div class="dots mini">${Array.from({ length: Math.max(t, n) }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}<span>${n}/${t} this week</span></div>`,
+      quick: (gym && L.prog(s, pl) && !done ? btn('work', L.log(day, pl) ? 'Continue' : 'Start', { cls: 'pill go', arg: pl }) : '') + (pl && ACTS[pl] ? btn('act', `${done ? icon('check', 14) : ''}<span>${done ? 'Done' : 'Mark done'}</span>`, { cls: 'pill' + (done ? ' on' : ''), arg: pl, label: `${ACTS[pl]} done`, extra: `aria-pressed="${done}"` }) : ''),
+      body: `<p class="mut">${esc(D.long(d))}</p>${logs.length ? `<div class="recs">${logs.map(w => `<div class="rec" data-k="lg${w}"><button type="button" class="open" data-act="openWork" data-arg="${d}|${w}"><span class="ti"><b>${ACTS[w]}</b><span>${esc(TRAIN.line(s, { k: d, w, x: L.log(day, w) }))}</span></span><span class="chev r">${icon('right', 16)}</span></button></div>`).join('')}</div>` : ''}
+      <p class="lbl">What did you do? Pick all that apply.</p><div class="chips">${Object.entries(ACTS).map(([k, v]) => btn('act', `${acts.includes(k) ? icon('check', 16) : ''}${v}`, { cls: 'chip' + (acts.includes(k) ? ' on' : ''), arg: k, dis: future, extra: `aria-pressed="${acts.includes(k)}"` })).join('')}</div>
+      <div class="dots" aria-hidden="true">${Array.from({ length: Math.max(t, n) }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}<span>${n} of ${t} strength sessions this week</span></div>
+      ${btn('goTrain', 'Open Training', { cls: 'sec' })}<h2>Treadmill</h2>${tr.body}` };
   },
   note({ day, future }) {
     return { color: 'var(--mut)', sub: day.note ? 'Saved for this day' : 'Anything worth remembering', txt: 1, val: day.note ? esc(day.note) : 'No note yet', body: `<textarea id="note" data-f="day|note|text|0|4000|Note" rows="3" aria-label="Notes for this day" ${future ? 'disabled' : ''}>${esc(day.note || '')}</textarea>` };
@@ -64,16 +68,15 @@ const TODAY = {
 function cardOrder(s) {
   return Object.keys(CARDS).map((id, i) => ({ id, i: ((s.cards || {})[id] || {}).order ?? i, hidden: !!((s.cards || {})[id] || {}).hidden })).sort((a, b) => a.i - b.i);
 }
-// The order chosen in Settings, grouped into Today's sections. A section sits where its first card does.
-const cardSections = s => { const o = cardOrder(s); return Object.entries(SECTIONS).map(([name, ids]) => ({ name, cards: o.filter(c => ids.includes(c.id)) })).sort((a, b) => o.indexOf(a.cards[0]) - o.indexOf(b.cards[0])); };
 const num = v => { const t = String(v).trim().replace(/\s/g, '').replace(/,(\d{3})(?!\d)/g, '$1').replace(',', '.'); return t === '' ? null : /^-?\d*\.?\d+$|^\d+\.$/.test(t) ? Number(t) : NaN; };
 Object.assign(ACT, {
   open(id) { S.sheet = id; S.wko = 0; render(); const e = $('#sheet .ib'); if (e) e.focus({ preventScroll: true }); $('#sheet').scrollTop = 0; },
-  closeSheet() { const id = S.sheet; if (!id) return; if (document.activeElement) document.activeElement.blur(); S.sheet = null; render(); const e = $(`[data-k="c-${id}"] .plus`); if (e) e.focus({ preventScroll: true }); },
+  closeSheet() { const id = S.sheet; if (!id) return; if (document.activeElement) document.activeElement.blur(); S.sheet = null; if (S.back) { S.date = S.back; S.back = null; } render(); const e = $(`[data-k="c-${id}"] .plus`); if (e) e.focus({ preventScroll: true }); },
   water(n) { Store.setDay(S.date, 'water.' + uid(), { ml: +n, t: Date.now() }); toast(`${n} ml added`); },
   addWater() { const e = $('#nw'), v = num(e.value); if (!(v >= 1 && v <= 5000)) return bad(e, 'Enter an amount from 1 to 5,000 ml.'); e.value = ''; ACT.water(Math.round(v)); },
   delWater(id) { const o = Store.day(S.date).water[id], d = S.date; Store.setDay(d, 'water.' + id, null); toast(`${o.ml} ml removed`, () => Store.setDay(d, 'water.' + id, o)); },
-  goFood() { ACT.closeSheet(); go('food'); },
+  goTrain() { S.back = null; ACT.closeSheet(); go('train'); },
+  goFood() { S.back = null; ACT.closeSheet(); go('food'); },
   addFood(slot, _, later) {
     const e = Object.fromEntries(['name', 'kcal', 'prot', 'carb', 'fat'].map(k => [k, $('#nf-' + k)])), v = Object.fromEntries(['kcal', 'prot', 'carb', 'fat'].map(k => [k, num(e[k].value)]));
     if (!(v.kcal !== null && v.kcal >= 0 && v.kcal <= 5000)) return bad(e.kcal, 'Enter calories from 0 to 5,000.');
