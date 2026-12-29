@@ -58,7 +58,7 @@ const C = {
     const p = C.parts(s, d, day).filter(x => !x.skip); if (!p.length) return 0;
     return p.reduce((t, x) => t + Math.max(0, Math.min(1, x.credit ?? x.p)), 0) / p.length;
   },
-  logged: day => !!(day && (day.steps != null || day.note || C.acts(day).length || entries(day.water).length || entries(day.food).length || entries(day.body).length || entries(day.supps).some(([, v]) => v))),
+  logged: day => !!(day && (day.steps != null || entries(day.lifts).length || entries(day.photos).length || day.note || C.acts(day).length || entries(day.water).length || entries(day.food).length || entries(day.body).length || entries(day.supps).some(([, v]) => v))),
   sessions: (days, d) => D.week(d).reduce((t, k) => t + C.acts(days[k] || {}).filter(a => STRENGTH.includes(a)).length, 0),
   // Lean mass is worked out from weight and body fat of the same day unless typed in.
   bodyVal(day, m) {

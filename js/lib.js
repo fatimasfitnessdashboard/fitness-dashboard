@@ -36,6 +36,8 @@ const U = {
 };
 
 const ICON = {
+  train: '<path d="M4 9.5v5M7 7v10M17 7v10M20 9.5v5M7 12h10"/>', home: '<path d="M4 11.500 12 5l8 6.500V20h-5.500v-5h-5v5H4z"/>', more: '<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="2.600"/>', minus: '<path d="M5.500 12h13"/>',
+  camera: '<path d="M4 8.500h3.500L9 6h6l1.500 2.500H20V19H4z"/><circle cx="12" cy="13.500" r="3.300"/>',
   today: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
   body: '<circle cx="12" cy="5" r="2.5"/><path d="M7 10.5c3-1.3 7-1.3 10 0M9.5 10l.7 5L9 21M14.5 10l-.7 5L15 21M10.2 15h3.600"/>',
   history: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>',
@@ -111,12 +113,13 @@ function kids(a, b) {
 function node(a, b) {
   if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return; }
   if (a.nodeType !== 1) return;
+  if (a.classList.contains('slot')) return;  // holds the 3D canvas, which looks after itself
   const act = a === document.activeElement;
-  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === 'open' && a.nodeName === 'DETAILS') && !(name === 'src' && a.dataset.ph && a.dataset.ph === b.dataset.ph)) a.removeAttribute(name);
   for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
   if (a.nodeName === 'INPUT') {
     if (a.type === 'checkbox') a.checked = b.hasAttribute('checked');
-    else if (!act && a.type !== 'file' && !a.dataset.draft && a.value !== (b.getAttribute('value') || '')) a.value = b.getAttribute('value') || '';
+    else if (!act && a.type !== 'file' && !a.dataset.hold && !a.dataset.draft && a.value !== (b.getAttribute('value') || '')) a.value = b.getAttribute('value') || '';
     return;
   }
   if (a.nodeName === 'TEXTAREA') { if (!act && a.value !== b.value) a.value = b.value; return; }

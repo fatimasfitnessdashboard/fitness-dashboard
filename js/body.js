@@ -2,7 +2,53 @@
 const bUnit = m => (BODY[m].t === 'weight' ? U.wUnit() : BODY[m].t === 'len' ? U.lUnit() : '%');
 const bOut = (m, v) => (BODY[m].t === 'weight' ? U.wOut(v) : BODY[m].t === 'len' ? U.lOut(v) : v);
 const bTxt = (m, v) => nf(bOut(m, v), 1);
+// What is known about the body on a given day. Logged values stay as logged. Anything never measured is an
+// estimate, nudged by weight only so the picture isn't frozen, and always labelled that way.
+const LOOKS = { shoulders: ['Shoulders', 'Narrower', 'Broader'], armsoft: ['Upper arms', 'Leaner', 'Softer'], glutes: ['Glutes', 'Flatter', 'Fuller'], hipwidth: ['Hip width', 'Narrower', 'Wider'], tummy: ['Tummy', 'Firmer', 'Softer'], calf: ['Calves', 'Slimmer', 'Fuller'], muscle: ['Muscle tone', 'Softer', 'More defined'] };
+function bodyAt(s, days, d) {
+  const p = s.profile || {}, e = s.estimates || {}, o = {}, lw = C.latest(C.series(days, 'weight'), d), w = lw ? lw.v : p.startWeight, w0 = p.startWeight ?? w;
+  if (w != null) o.weight = { v: w, src: lw ? 'log' : 'plan', k: lw && lw.k };
+  for (const k of ['waist', 'hip', 'thigh', 'arm', 'chest']) { const q = C.latest(C.series(days, k), d); if (q) o[k] = { v: q.v, src: 'log', k: q.k }; else if (e[k] != null) o[k] = { v: e[k] * Math.sqrt(w && w0 ? w / w0 : 1), src: 'est' }; }
+  const f = C.latest(C.series(days, 'fat'), d); if (f) o.fat = { v: f.v, src: 'log', k: f.k }; else if (e.fat != null && w && w0) o.fat = { v: Math.max(8, Math.min(60, (w0 * e.fat / 100 + .75 * (w - w0)) / w * 100)), src: 'est' };
+  const l = C.latest(C.series(days, 'lean'), d); if (l) o.lean = { v: l.v, src: 'log', k: l.k }; else if (o.fat && w) o.lean = { v: w * (1 - o.fat.v / 100), src: 'est' };
+  return o;
+}
+const lookAt = (s, d) => { const l = entries(s.shape).sort((a, b) => (a[0] < b[0] ? -1 : 1)), u = l.filter(([k]) => k <= d); return Object.assign({}, ...(u.length ? u : l.slice(0, 1)).map(([, v]) => Object.fromEntries(entries(v)))); };
+const VIEWSA = { front: ['Front', 0], side: ['Side', Math.PI / 2], back: ['Back', Math.PI] };
 const BODYV = {
+  stages(s, today) {
+    const st = (s.profile || {}).start; if (!st) return [];
+    return [['Start', 0], ['Week 4', 28], ['Week 8', 56], ['Week 12', 84], ['Month 6', 182]].map(([n, x]) => ({ n, k: D.add(st, x), off: D.add(st, x) > today }));
+  },
+  when(s, today) { const ok = k => k && k <= today; return { a: ok(S.avA) ? S.avA : today, b: S.avCmp ? (ok(S.avB) ? S.avB : (s.profile || {}).start && s.profile.start <= today ? s.profile.start : today) : null }; },
+  model(s, days, today) {
+    const { a, b } = this.when(s, today), st = this.stages(s, today), now = bodyAt(s, days, a), then = b ? bodyAt(s, days, b) : null, p = s.profile || {}, g = p.goalWeight, wt = now.weight, pr = wt ? C.goalProgress(p.startWeight, wt.v, g) : null, look = { ...lookAt(s, a), ...(S.tmp || {}) };
+    const nm = k => (k === today ? 'Today' : (st.find(q => q.k === k) || {}).n || D.short(k)), src = q => (!q ? '–' : q.src === 'log' ? `Measured ${D.short(q.k)}` : q.src === 'plan' ? 'Your plan' : '<span class="est">Estimate</span>');
+    const est = ['waist', 'hip', 'thigh', 'arm', 'chest', 'fat'].filter(k => now[k] && now[k].src === 'est').length, n = v => nf(v, 1);
+    const tl = (sel, act) => `<div class="pills tl" role="group" aria-label="${act === 'avA' ? 'Point in time' : 'Compare with'}">${btn(act, 'Today', { cls: 'pill' + (sel === today ? ' on' : ''), arg: today, extra: `aria-pressed="${sel === today}"` })}${st.map(q => btn(act, q.n, { cls: 'pill' + (q.k === sel && sel !== today ? ' on' : ''), arg: q.k, dis: q.off, label: q.off ? `${q.n}, from ${D.short(q.k)}` : q.n, extra: `aria-pressed="${q.k === sel}"` })).join('')}<label class="pill datep ${sel !== today && !st.some(q => q.k === sel) ? 'on' : ''}">${sel !== today && !st.some(q => q.k === sel) ? D.short(sel) : 'Date'}<input type="date" id="${act}" max="${today}" value="${sel}" aria-label="Choose a date"></label></div>`;
+    return `<section class="card wide av" data-k="av"><div class="stage${b ? ' cmp2' : ''}"><div class="slot" id="av"></div>
+      <div class="ov tl0"><small>${b ? 'Then and now' : esc(nm(a))}</small>${b ? '' : `<span>${est ? `${est} of 6 measurements estimated` : 'From your measurements'}</span>`}</div>
+      ${wt && !b ? `<div class="ov tr0"><small>Weight</small><b>${U.w(wt.v)}<em> ${U.wUnit()}</em></b>${g != null ? `<span>Goal ${U.w(g)}${pr != null ? ` <i>${Math.round(pr * 100)}%</i>` : ''}</span>${bar(pr || 0, 'var(--accent)')}` : ''}</div>` : ''}
+      ${b ? `<div class="ov names"><span>${esc(nm(b))}</span><span>${esc(nm(a))}</span></div>` : ''}
+      <div class="ov zoom">${btn('avZoom', icon('plus', 18), { cls: 'ib', arg: '1.35', label: 'Zoom in' })}${btn('avZoom', icon('minus', 18), { cls: 'ib', arg: '0.74', label: 'Zoom out' })}</div></div>
+      <div class="seg" role="group" aria-label="View">${Object.entries(VIEWSA).map(([k, v]) => btn('avView', v[0], { arg: k, cls: S.avView === k ? 'on' : '' })).join('')}${btn('avCmp', 'Compare', { cls: S.avCmp ? 'on' : '', extra: `aria-pressed="${!!S.avCmp}"` })}</div>
+      ${b ? `<p class="lbl">Compare</p>${tl(b, 'avB')}<p class="lbl">With</p>` : ''}${tl(a, 'avA')}
+      ${b ? `<table><thead><tr><th></th><th>${esc(nm(b))}</th><th>${esc(nm(a))}</th><th>Change</th></tr></thead><tbody>${['weight', 'waist', 'hip', 'thigh', 'arm', 'chest', 'fat', 'lean'].filter(k => now[k] || then[k]).map(k => `<tr><td>${BODY[k].n}</td>${[then[k], now[k]].map(q => `<td>${q ? `${bTxt(k, q.v)}${q.src === 'est' ? ' <span class="est">Est.</span>' : ''}` : '–'}</td>`).join('')}<td>${now[k] && then[k] ? (x => (x > 0.049 ? '+' : x < -0.049 ? '−' : '') + n(Math.abs(x)))(bOut(k, now[k].v) - bOut(k, then[k].v)) + ' ' + bUnit(k) : '–'}</td></tr>`).join('')}</tbody></table>` : ''}
+      <p class="mut">Drag to turn, pinch to zoom. This is an illustration shaped to your numbers, not a scan. Weight alone can’t show where you lost fat or gained muscle, so measuring makes it more accurate.</p>
+      <details data-k="avsrc"><summary><b>What this is based on</b><span class="chev">${icon('down', 16)}</span></summary><table><tbody>${['weight', 'waist', 'hip', 'thigh', 'arm', 'chest', 'fat', 'lean'].map(k => `<tr><td>${BODY[k].n}</td><td>${now[k] ? `${bTxt(k, now[k].v)} ${bUnit(k)}` : '–'}</td><td>${src(now[k])}</td></tr>`).join('')}</tbody></table></details>
+      <details data-k="avadj"><summary><b>Adjust the shape by hand</b><span class="chev">${icon('down', 16)}</span></summary><p class="mut">For what a tape can’t capture. Changes apply from ${a === today ? 'today' : esc(D.short(a))}, and your measurements stay the same.</p>${Object.entries(LOOKS).map(([k, v]) => `<label class="sl" data-k="${k}"><b>${v[0]}</b><input type="range" min="-100" max="100" step="5" data-look="${k}" id="lk-${k}" value="${Math.round((look[k] || 0) * 100)}"><span><i>${v[1]}</i><i>${v[2]}</i></span></label>`).join('')}${btn('lookReset', 'Reset these', { cls: 'sec', arg: a })}</details></section>`;
+  },
+  // Draws into one canvas that lives as long as the app, so iOS never runs out of 3D contexts.
+  after() {
+    const slot = $('#av'); if (!slot) return; const A = this.av ||= { cv: document.createElement('canvas'), key: '' };
+    if (A.none) { slot.innerHTML = `<p class="mut">${A.none}</p>`; return; } if (A.cv.parentNode !== slot) slot.replaceChildren(A.cv);
+    if (!Avatar.ready()) { Avatar.load().then(draw, () => { slot.innerHTML = '<p class="mut">The 3D body couldn’t load. Connect to the internet and open this page again.</p>'; }); return; }
+    if (!A.v) { try { A.v = Avatar.viewer(A.cv); } catch { A.v = null; } if (!A.v) { A.none = 'This device can’t show 3D graphics right now. Your measurements below still work.'; return this.after(); } A.v.ry = .4; }
+    const s = Store.settings(), days = Store.days(), today = D.key(), { a, b } = this.when(s, today), h = (s.profile || {}).height || 165;
+    const one = d => { const q = bodyAt(s, days, d); return [Object.fromEntries([['height', h], ...Object.entries(q).map(([k, v]) => [k, v.v])]), { ...lookAt(s, d), ...(d === a && S.tmp ? S.tmp : {}) }]; }, want = (b ? [b, a] : [a]).map(one), key = JSON.stringify(want);
+    A.v.tint = (getComputedStyle(document.documentElement).getPropertyValue('--accent').match(/[\da-f]{2}/gi) || ['e0', '70', '5a']).slice(0, 3).map(x => parseInt(x, 16) / 255);
+    if (key !== A.key) { A.key = key; A.fit = want.map(([m, l]) => Avatar.shape(m, l)); A.v.set(A.fit); } else A.v.draw();
+  },
   html() {
     const s = Store.settings(), days = Store.days(), today = D.key(), p = s.profile || {}, m = S.metric, u = bUnit(m);
     const all = C.series(days, m), from0 = S.period === 'all' ? (all[0] ? all[0].k : today) : D.add(today, 1 - S.period);
@@ -18,7 +64,7 @@ const BODYV = {
     const grp = (l, name) => l.map((g, i) => `<tr><td>${name(g.k)}</td><td>${bTxt(m, g.v)} ${u}</td><td>${l[i + 1] ? sign(bOut(m, g.v) - bOut(m, l[i + 1].v)) : '–'}</td><td>${g.n}</td></tr>`).join('');
     const d = S.date > today ? today : S.date, b = Store.day(d).body || {}, est = s.estimates || {}, h = p.height;
     const recs = Object.keys(days).filter(k => entries(days[k].body).length).sort().reverse(), shown = recs.slice(0, S.recs);
-    return `<div class="grid two">
+    return `<div class="grid two">${this.model(s, days, today)}${self.CLOUD ? P.card(days) : ''}
     <section class="card wide" data-k="trend"><div class="pills" role="group" aria-label="Measurement">${Object.entries(BODY).map(([k, v]) => btn('metric', v.n, { arg: k, cls: 'pill' + (k === m ? ' on' : ''), extra: `aria-pressed="${k === m}"` })).join('')}</div>
       <div class="figs"><div><strong>${last ? bTxt(m, last.v) : m === 'weight' && p.startWeight != null ? U.w(p.startWeight) : '–'}</strong><small>${u} ${last ? 'on ' + D.short(last.k) : m === 'weight' && p.startWeight != null ? 'starting weight' : 'nothing logged'}</small></div>
       <div><strong>${avg == null ? '–' : bTxt(m, avg)}</strong><small>7-day average${avg != null && prev != null ? `, ${sign(bOut(m, avg) - bOut(m, prev))} on last week` : ''}</small></div>
@@ -38,7 +84,16 @@ const BODYV = {
     <section class="card wide" data-k="recs"><h2>All records</h2>${recs.length ? `<div class="recs">${shown.map(k => `<div class="rec" data-k="${k}"><div class="ti"><b>${esc(D.fmt(k, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</b><span>${entries(days[k].body).filter(([q]) => BODY[q]).map(([q, v]) => `${BODY[q].n} ${bTxt(q, v)} ${bUnit(q)}`).join(', ')}</span></div>${btn('editBody', 'Edit', { cls: 'sec', arg: k })}${btn('delBody', icon('x', 18), { cls: 'ib', arg: k, label: 'Delete measurements for ' + D.long(k) })}</div>`).join('')}</div>${recs.length > S.recs ? btn('moreRecs', 'Show more', { cls: 'sec' }) : ''}` : '<div class="empty"><b>No records yet</b><p>Each day you log will be listed here, and you can edit or delete it.</p></div>'}</section></div>`;
   }
 };
+document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.look; if (!k) return; (S.tmp ||= {})[k] = e.target.value / 100; BODYV.after(); });
+document.addEventListener('change', e => {
+  const t = e.target, k = t.dataset && t.dataset.look;
+  if (k) { const v = t.value / 100, today = D.key(), { a } = BODYV.when(Store.settings(), today); Store.set(`shape.${a}.${k}`, v); if (S.tmp) delete S.tmp[k]; draw(); }
+  if ((t.id === 'avA' || t.id === 'avB') && D.valid(t.value) && t.value <= D.key()) { S[t.id] = t.value; draw(); }
+});
 Object.assign(ACT, {
+  avA(k) { S.avA = k; draw(); }, avB(k) { S.avB = k; draw(); }, avCmp() { S.avCmp = !S.avCmp; draw(); },
+  avView(k) { S.avView = k; const v = BODYV.av && BODYV.av.v; if (v) v.turn(VIEWSA[k][1]); draw(); }, avZoom(z) { const v = BODYV.av && BODYV.av.v; if (v) v.setZoom(v.zoom * z); },
+  lookReset(d) { const o = (Store.settings().shape || {})[d]; Store.set('shape.' + d, Object.fromEntries(Object.keys(LOOKS).map(k => [k, 0]))); toast('Shape reset', () => Store.set('shape.' + d, o ? { ...Object.fromEntries(Object.keys(LOOKS).map(k => [k, null])), ...o } : null)); },
   metric(k) { S.metric = k; draw(); }, period(k) { S.period = k === 'all' ? 'all' : +k; draw(); }, moreRecs() { S.recs += 20; draw(); },
   editBody(k) { S.date = k; draw(); const c = $('[data-k="log"]'); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   delBody(k) { const o = Store.day(k).body; Store.setDay(k, 'body', null); toast(`Measurements for ${D.short(k)} deleted`, () => Store.setDay(k, 'body', o)); }

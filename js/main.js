@@ -1,12 +1,13 @@
 // Shell: navigation, header, events, start-up.
-const VIEWS = { today: ['Today', TODAY, 'today'], body: ['Body', BODYV, 'body'], history: ['History', HIST, 'history'], setup: ['Settings', SETUP, 'setup'] };
+const VIEWS = { today: ['Today', TODAY, 'today'], train: ['Training', TRAIN, 'train'], body: ['Body', BODYV, 'body'], history: ['History', HIST, 'history'], setup: ['Settings', SETUP, 'setup'] };
 let today = D.key(), problem = null, raf = 0;
 
 function header() {
   const st = Store.status(), t = D.key();
   const save = Store.ready() ? `<button type="button" class="save ${st.s}" data-act="saveInfo" aria-label="Save status: ${st.t}">${icon(st.s === 'ok' ? 'check' : 'cloud', 16)}<span>${st.t}</span></button>` : '';
-  if (S.view !== 'today') return `<div class="hrow"><h1>${VIEWS[S.view][0]}</h1>${save}</div>`;
-  const name = S.date === t ? 'Today' : S.date === D.add(t, -1) ? 'Yesterday' : S.date === D.add(t, 1) ? 'Tomorrow' : D.fmt(S.date, { weekday: 'long' });
+  if (S.view === 'train' && S.work && Store.ready()) return `<div class="hrow">${btn('back', icon('left', 22), { cls: 'ib back', label: 'Back to Training' })}<div class="ttl"><h1>${ACTS[S.work]}</h1><span>${S.date === t ? '' : esc(D.fmt(S.date, { weekday: 'short', day: 'numeric', month: 'short' })) + ', '}<span id="elapsed">${clockTxt()}</span></span></div><span class="sp"></span>${save}</div>`;
+  if (!['today', 'train'].includes(S.view)) return `<div class="hrow"><h1>${VIEWS[S.view][0]}</h1>${save}</div>`;
+  const name = S.view === 'train' ? 'Training' : S.date === t ? 'Today' : S.date === D.add(t, -1) ? 'Yesterday' : S.date === D.add(t, 1) ? 'Tomorrow' : D.fmt(S.date, { weekday: 'long' });
   return `<div class="hrow ${S.date === t ? '' : 'away'}"><label class="date"><h1>${name}</h1><span>${esc(D.fmt(S.date, { day: 'numeric', month: 'long', year: 'numeric' }))}${icon('down', 14)}</span><input id="pick" type="date" value="${S.date}" aria-label="Choose a date"></label><span class="sp"></span>${save}${S.date === t ? '' : btn('now', 'Today', { cls: 'sec' })}${btn('prev', icon('left', 20), { cls: 'ib', label: 'Previous day' })}${btn('next', icon('right', 20), { cls: 'ib end', label: 'Next day' })}</div>`;
 }
 function draw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }
@@ -24,12 +25,12 @@ function render() {
   }
   if (self.CLOUD && !Object.keys(Store.backup().settings).length && !Object.keys(Store.days()).length && !S.skip) { morph(m, welcome()); return; }
   if (S.view === 'body') S.cw = Math.min(m.clientWidth, 1200) - (innerWidth >= 700 ? 86 : 62);
-  morph(m, `<div class="view" data-k="v-${S.view}">${VIEWS[S.view][1].html()}</div>`); sheet();
+  morph(m, `<div class="view" data-k="v-${S.view}">${VIEWS[S.view][1].html()}</div>`); sheet(); if (S.view === 'body') BODYV.after(); if (self.CLOUD) P.fill();
 }
 // The panel that slides up over Today. The page behind it can't be used until it closes.
 function sheet() {
-  const e = $('#sheet'), on = S.view === 'today' && !!S.sheet && Store.ready() && !document.body.classList.contains('out');
-  if (!on) S.sheet = null; morph(e, on ? TODAY.sheet() : ''); e.hidden = !on; $('#app').inert = on;
+  const e = $('#sheet'), on = !!S.sheet && Store.ready() && !document.body.classList.contains('out');
+  if (!on) S.sheet = null; morph(e, !on ? '' : /^(ex|sum)\|/.test(S.sheet) ? TRAIN.sheet(S.sheet) : /^ph\|/.test(S.sheet) ? P.sheet(S.sheet.slice(3)) : TODAY.sheet()); e.hidden = !on; $('#app').inert = on;
 }
 // Opened from the Home Screen, iOS can report a page height that leaves out the status bar and
 // leaves an empty strip under the tabs. When only that much is missing, use the full screen height.
@@ -44,7 +45,7 @@ const welcome = () => `<div class="empty wel" data-k="wel"><b>Welcome to your da
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else route(); }
 function route() {
   const v = location.hash.slice(1), nv = VIEWS[v] ? v : 'today', ch = nv !== S.view;
-  S.view = nv; S.sheet = null; Store.flush(); render(); if (ch) $('#main').scrollTop = 0;
+  S.view = nv; S.sheet = null; if (nv !== 'train') S.work = null; Store.flush(); render(); if (ch) $('#main').scrollTop = 0;
 }
 
 let toastT = 0;
@@ -74,8 +75,8 @@ function parse(f, raw) {
   if (type === 'date') return raw && !D.valid(raw) ? { bad: 'Choose a full date.' } : { scope, path, v: raw || null };
   let v = num(raw);
   if (v === null) return scope === 'goal' ? { bad: `${name} needs a number.` } : { scope, path, v: null };
-  const out = x => (type === 'weight' ? U.w(x) : type === 'len' ? U.l(x) : nf(x)), unit = type === 'weight' ? ' ' + U.wUnit() : type === 'len' ? ' ' + U.lUnit() : type === 'pct' ? '%' : '';
-  if (!Number.isNaN(v)) { if (type === 'weight') v = U.wIn(v); if (type === 'len') v = U.lIn(v); v = type === 'int' ? Math.round(v) : Math.round(v * 1000) / 1000; }
+  const out = x => (type === 'lift' ? nf(U.wOut(x), 1) : type === 'weight' ? U.w(x) : type === 'len' ? U.l(x) : nf(x)), unit = type === 'weight' || type === 'lift' ? ' ' + U.wUnit() : type === 'len' ? ' ' + U.lUnit() : type === 'pct' ? '%' : '';
+  if (!Number.isNaN(v)) { if (type === 'weight' || type === 'lift') v = U.wIn(v); if (type === 'len') v = U.lIn(v); v = type === 'int' ? Math.round(v) : Math.round(v * 1000) / 1000; }
   if (Number.isNaN(v) || v < +lo - 1e-6 || v > +hi + 1e-6) return { bad: `${name} should be between ${out(+lo)} and ${out(+hi)}${unit}. Not saved.` };
   return { scope, path, v };
 }
@@ -85,6 +86,7 @@ function commit(el) {
   if (r.scope === 'set') Store.set(r.path, r.v);
   else if (r.scope === 'goal') Store.set(`goals.${t}.${r.path}`, r.v);
   else Store.setDay(k, r.path, r.v);
+  const w = /^lifts\.(\w+)\.ex\./.exec(r.path); if (w && r.scope === 'day') tally(w[1]);
   return null;
 }
 document.addEventListener('input', e => {
@@ -130,7 +132,7 @@ addEventListener('hashchange', route); addEventListener('resize', draw); setInte
 async function start(saved) {
   if (saved && saved.date) Object.assign(S, { date: saved.date === saved.today ? D.key() : saved.date, metric: saved.metric, period: saved.period });
   S.view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'today';
-  Store.on(draw); render();
+  REST.load(); Store.on(draw); render();
   const slow = setTimeout(() => { problem = ['Still connecting', 'Your saved data hasn’t loaded yet. Check your connection. This will open by itself as soon as it answers.']; draw(); }, 10000);
   Store.on(() => { if (Store.ready()) { clearTimeout(slow); problem = null; } });
   const lost = () => { problem = ['Your data can’t be opened here', 'Close the dashboard and open it again. Nothing you saved has been lost.']; if (Store.ready()) toast('Connection to your saved data was lost. Close and reopen the dashboard.'); draw(); };

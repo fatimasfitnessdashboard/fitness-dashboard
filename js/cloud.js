@@ -9,15 +9,15 @@ const Cloud = (() => {
 
   // --- On this device: IndexedDB. iOS can drop the connection while the app sleeps, so reopen and try again.
   const openDb = () => new Promise((ok, no) => {
-    const r = indexedDB.open('fitness', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('docs'); r.result.createObjectStore('queue', { keyPath: 'id', autoIncrement: true }); r.result.createObjectStore('meta'); };
-    r.onsuccess = () => { idb = r.result; idb.onclose = () => { idb = null; }; idb.onversionchange = () => { idb.close(); idb = null; }; ok(); }; r.onerror = () => no(r.error);
+    const r = indexedDB.open('fitness', 2);
+    r.onupgradeneeded = () => { const d = r.result, new_ = (n, o) => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, o); }; new_('docs'); new_('queue', { keyPath: 'id', autoIncrement: true }); new_('meta'); new_('photos'); };
+    r.onsuccess = () => { idb = r.result; idb.onclose = () => { idb = null; }; idb.onversionchange = () => { idb.close(); idb = null; }; ok(); }; r.onerror = () => no(r.error); r.onblocked = () => {};
   });
   async function tx(run) {
     for (let i = 0; ; i++) {
       try {
         if (!idb) await openDb();
-        return await new Promise((ok, no) => { const t = idb.transaction(['docs', 'queue', 'meta'], 'readwrite'), out = {}; run(n => t.objectStore(n), out); t.oncomplete = () => ok(out); t.onabort = t.onerror = () => no(t.error || fail('unavailable', 'aborted')); });
+        return await new Promise((ok, no) => { const t = idb.transaction(['docs', 'queue', 'meta', 'photos'], 'readwrite'), out = {}; run(n => t.objectStore(n), out); t.oncomplete = () => ok(out); t.onabort = t.onerror = () => no(t.error || fail('unavailable', 'aborted')); });
       } catch (e) { if (e && e.name === 'QuotaExceededError') throw fail('quota_exceeded', 'full'); idb = null; if (i) throw fail('unavailable', String(e && e.message)); }
     }
   }
@@ -99,14 +99,44 @@ const Cloud = (() => {
       if (JSON.stringify(c.data) !== JSON.stringify(st.conflicts)) { st.conflicts = c.data; changed = true; await tx(x => x('meta').put(c.data, 'conflicts')); }
       if (!meta.synced) { meta.synced = true; changed = true; }
       meta.at = Date.now(); await tx(x => { x('meta').put(true, 'synced'); x('meta').put(meta.at, 'at'); });
-      wait = 0; setState(queue.length ? 'error' : 'ok'); listen();
+      wait = 0; await photos.sync(); setState(queue.length ? 'error' : 'ok'); listen();
     } catch (e) {
       if (e && (e.status === 401 || e.code === 'PGRST301' || e.code === '42501')) { st.signin = true; setState('signin'); }
       else { setState('offline'); soon([3e3, 1e4, 3e4, 6e4][Math.min(wait++, 3)]); }
-    } finally { busy = false; if (changed) tell(); if (again) { again = false; soon(50); } }
+    } finally { busy = false; if (changed) tell(); if (again) { again = false; soon(50); } else if (st.state === 'ok') { const d = photos.due(); if (d) soon(d); } }
   }
   const slim = d => ({ data: d.data, clock: d.clock, rev: Number(d.rev) });
   function listen() { if (!chan) chan = sb.channel('docs').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, () => soon(300)).subscribe(); }
+
+  // --- Photos. Meta: { id: 'up' } still to upload, { id: time } to delete once Undo has passed.
+  const photos = (() => {
+    const urls = {}, bucket = () => sb.storage.from('photos'), name = id => `${st.user.id}/${id}.jpg`, jobs = () => (meta.photoJobs ||= {});
+    const keep = () => tx(s => s('meta').put(jobs(), 'photoJobs')), get = async id => (await tx((s, o) => { const r = s('photos').get(id); r.onsuccess = () => { o.v = r.result; }; })).v;
+    const live = id => [...paths()].some(p => p.startsWith('days/') && !blank((view(p) || {}).photos?.[id]));
+    const forget = id => { for (const k of ['thumb', 'full']) if (urls[id + k]) { URL.revokeObjectURL(urls[id + k]); delete urls[id + k]; } };
+    async function local(id) {
+      const v = await get(id); if (v) return v; if (!st.user || navigator.onLine === false) return null;
+      const r = await bucket().download(name(id)); if (r.error || !r.data) return null; const k = await P.pack(r.data); await tx(s => s('photos').put(k, id)); return k;
+    }
+    return {
+      waiting: () => Object.values(jobs()).filter(v => v === 'up').length,
+      due() { const l = Object.values(jobs()).filter(v => v !== 'up'); return l.length ? Math.max(2000, Math.min(...l) - Date.now() + 200) : 0; }, reset() { Object.keys(urls).forEach(u => URL.revokeObjectURL(urls[u])); for (const u in urls) delete urls[u]; },
+      async put(id, k) { await tx(s => { s('photos').put(k, id); jobs()[id] = 'up'; s('meta').put(jobs(), 'photoJobs'); }); forget(id); soon(400); },
+      async url(id, size) { if (urls[id + size]) return urls[id + size]; const v = await local(id); return v ? (urls[id + size] ||= URL.createObjectURL(new Blob([v[size]], { type: 'image/jpeg' }))) : null; },
+      async data(id) { const v = await local(id); return v ? v.full : null; },
+      drop(id) { jobs()[id] = Date.now() + 15000; keep(); soon(16000); }, undrop(id) { jobs()[id] = 'up'; keep(); soon(400); },
+      async sync() {
+        for (const [id, v] of Object.entries(jobs())) {
+          if (v === 'up') { const k = await get(id); if (k) { const r = await bucket().upload(name(id), k.full, { contentType: 'image/jpeg', upsert: true }); if (r.error) throw r.error; } }
+          else { if (Date.now() < v || (live(id) && Date.now() < v + 6e4)) continue; if (!live(id)) { const r = await bucket().remove([name(id)]); if (r.error) throw r.error; await tx(s => s('photos').delete(id)); forget(id); } }
+          if (jobs()[id] === v) { delete jobs()[id]; await keep(); }
+        }
+        // A photo deleted on the other device leaves this one too.
+        const ks = (await tx((s, o) => { const r = s('photos').getAllKeys(); r.onsuccess = () => { o.k = r.result; }; })).k, dead = ks.filter(id => !(id in jobs()) && !live(id));
+        if (dead.length) { await tx(s => dead.forEach(id => s('photos').delete(id))); dead.forEach(forget); }
+      }
+    };
+  })();
 
   // --- Signing in and out.
   async function adopt(user) {
@@ -114,7 +144,7 @@ const Cloud = (() => {
     meta.user = { id: user.id, email: user.email }; await tx(s => s('meta').put(meta.user, 'user')); st.user = meta.user; st.signin = false; tell(); await sync();
   }
   async function wipe() {
-    await tx(s => ['docs', 'queue', 'meta'].forEach(n => s(n).clear())); try { localStorage.removeItem('fitness-outbox-v1'); } catch { /* nothing kept */ }
+    await tx(s => ['docs', 'queue', 'meta', 'photos'].forEach(n => s(n).clear())); photos.reset(); try { localStorage.removeItem('fitness-outbox-v1'); } catch { /* nothing kept */ }
     if (chan) { sb.removeChannel(chan); chan = null; } await load();
   }
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'PASSWORD_RECOVERY') { st.recover = true; setTimeout(() => { if (st.loaded) adopt(s.user); tell(); }, 0); } });
@@ -128,7 +158,7 @@ const Cloud = (() => {
   };
   const downloads = {
     async save({ filename, data }) {
-      const f = new File([data], filename, { type: 'application/json' });
+      const f = new File([data], filename, { type: data instanceof Blob ? data.type : 'application/json' });
       if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files: [f] })) {
         try { await navigator.share({ files: [f] }); return { status: 'saved' }; } catch (e) { if (e && e.name === 'AbortError') throw fail('declined', 'cancelled'); }
       }
@@ -144,7 +174,7 @@ const Cloud = (() => {
     document.addEventListener('visibilitychange', () => { if (document.hidden && due) location.reload(); });
   }
   return {
-    st, sync, on: f => watchers.push(f), at: () => meta.at, waiting: () => queue.length,
+    st, sync, photos, on: f => watchers.push(f), at: () => meta.at, waiting: () => queue.length + photos.waiting(),
     installed: () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches,
     async signIn(email, password) { const r = await sb.auth.signInWithPassword({ email, password }); if (r.error) throw r.error; await adopt(r.data.user); },
     async forgot(email) { const r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (r.error) throw r.error; },

@@ -9,7 +9,7 @@ const SETUP = {
     const s = Store.settings(), t = D.key(), g = C.goals(s, t), p = s.profile || {}, e = s.estimates || {}, on = { ...DEFAULTS.habits, ...Object.fromEntries(entries(s.habits)) }, co = cardSections(s).flatMap(q => q.cards);
     const wv = v => (v == null ? '' : U.w(v)), wu = U.wUnit(), lu = U.lUnit();
     const plan = ['p1', 'p2', 'p3', 'p4'];
-    const bk = `<section class="card" data-k="backup"><h2>Backup</h2><p class="mut">Last backup: ${s.lastBackup ? esc(new Date(s.lastBackup).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })) : 'never'}. A backup file holds everything you have logged and all your settings. Keep it somewhere private.</p>
+    const bk = `<section class="card" data-k="backup"><h2>Backup</h2><p class="mut">Last backup: ${s.lastBackup ? esc(new Date(s.lastBackup).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })) : 'never'}. A backup file holds everything you have logged, your settings${self.CLOUD ? ' and your photos' : ''}. Keep it somewhere private.</p>
       <div class="chips">${btn('export', 'Save a backup file', { cls: 'pri' })}<label class="sec file">Restore from a file<input id="imp" type="file" accept=".json,.txt,application/json,text/plain"></label></div></section>`;
     return `<div class="grid two">${self.CLOUD ? ACCOUNT.cards() + bk : ''}
     <section class="card" data-k="targets"><h2>Daily targets</h2><p class="mut">Changes apply from today. Earlier days keep the targets they had.</p><div class="two-f">
@@ -25,7 +25,7 @@ const SETUP = {
       <p class="lbl">Accent colour</p><div class="sws2">${Object.entries(ACCENTS).map(([k, c]) => btn('accent', '<i></i>', { arg: k, cls: 'acc' + (s.look.tint === k ? ' on' : ''), label: k, extra: `style="--a:${c}" aria-pressed="${s.look.tint === k}"` })).join('')}</div>
       <p class="lbl">Weight</p><div class="seg">${['kg', 'lb'].map(k => btn('uw', k, { arg: k, cls: wu === k ? 'on' : '' })).join('')}</div><p class="lbl">Length</p><div class="seg">${['cm', 'in'].map(k => btn('ul', k, { arg: k, cls: lu === k ? 'on' : '' })).join('')}</div></section>
     ${self.CLOUD ? '' : bk}
-    <section class="card" data-k="about"><h2>Good to know</h2>${self.CLOUD ? '<p>Your entries are saved on this device and in your own private Supabase database in Frankfurt. Only your login can open it, and you can log without internet.</p>' : '<p>Your entries are stored in a private database in your Claude account. Only you can read them, even if this page is ever shared.</p>'}<p>Steps are typed in by you. A web page can’t read Apple Health, so nothing here is synced from it.</p><p>Exercises with lift weights, the 3D body, the meal plan, groceries, the activity calendar and reports arrive in the next phases.</p></section></div>`;
+    <section class="card" data-k="about"><h2>Good to know</h2>${self.CLOUD ? '<p>Your entries are saved on this device and in your own private Supabase database in Frankfurt. Only your login can open it, and you can log without internet.</p>' : '<p>Your entries are stored in a private database in your Claude account. Only you can read them, even if this page is ever shared.</p>'}<p>Steps are typed in by you. A web page can’t read Apple Health, so nothing here is synced from it.</p><p>The meal plan, groceries, the activity calendar and reports arrive in the next phases.</p></section></div>`;
   }
 };
 const setLook = s => {
@@ -40,8 +40,9 @@ Object.assign(ACT, {
   addSupp() { const l = C.supps(Store.settings(), D.key()), id = uid(); Store.set('supps.' + id, { name: 'New supplement', unit: 'mg', time: 'Any time', freq: 1, from: D.key(), order: Math.max(0, ...l.map(x => x[1].order || 0)) + 1 }); setTimeout(() => { const e = $(`[data-k="${id}"] input`); e && (e.focus(), e.select()); }, 30); },
   delSupp(id) { const v = Store.settings().supps[id], t = D.key(); Store.set(`supps.${id}.until`, t); toast(`${v.name} removed`, () => Store.set(`supps.${id}.until`, null)); },
   async export(_, el) {
-    const text = JSON.stringify(Store.backup(), null, 1), name = `fitness-backup-${D.key()}.json`;
-    if (!S.downloads) return copyBackup(text);
+    const name = `fitness-backup-${D.key()}.json`, shots = self.CLOUD ? P.all(Store.days()) : [];
+    if (shots.length && S.downloads) { el.disabled = true; try { const { got, miss } = await gather(shots), b = Store.backup(); b.photos = {}; for (const p of got) b.photos[p.id] = await b64(p.data); handOver('Your backup is ready', `Everything you’ve logged, your settings and ${got.length} ${got.length === 1 ? 'photo' : 'photos'}.${missTxt(miss)}`, name, new Blob([JSON.stringify(b)], { type: 'application/json' }), () => Store.set('lastBackup', new Date().toISOString())); } finally { el.disabled = false; } return; }
+    const text = JSON.stringify(Store.backup(), null, 1); if (!S.downloads) return copyBackup(text);
     el.disabled = true;
     try { await S.downloads.save({ filename: name, data: text }); Store.set('lastBackup', new Date().toISOString()); toast('Backup saved'); }
     catch (e) { if (e && e.code === 'declined') toast('Backup cancelled'); else if (e && e.code === 'rate_limited') toast('Please wait a moment, then try again.'); else copyBackup(text); }
@@ -59,7 +60,8 @@ function copyBackup(text) {
 async function importFile(f) {
   let b; try { b = JSON.parse(await f.text()); } catch { return toast('That file can’t be read as a backup.'); }
   const why = checkBackup(b); if (why) return toast(why);
+  if (b.add) { const old = Store.backup(), some = Object.keys(b.settings).some(k => k === 'program' && Store.settings().program); return ask(b.title || 'Add this plan?', `${b.about || ''} Nothing you’ve logged changes.${some ? ' You already have a plan here, so any exercises you edited go back to the ones in this file.' : ''}`, [['Add it', () => { Store.patch('app/settings', b.settings); toast('Plan added', () => Store.restore(old, true)); }]]); }
   const n = Object.keys(b.days).length, before = Store.backup();
-  const run = r => () => { Store.restore(b, r); toast(`Restored ${n} ${n === 1 ? 'day' : 'days'}`, () => Store.restore(before, true)); };
+  const run = r => () => { Store.restore(b, r); if (self.CLOUD && b.photos) for (const [id, v] of Object.entries(b.photos)) (async () => { try { await Cloud.photos.put(id, await P.pack(new Blob([Uint8Array.from(atob(v), c => c.charCodeAt(0))]))); draw(); } catch { /* that picture is unreadable */ } })(); toast(`Restored ${n} ${n === 1 ? 'day' : 'days'}`, () => Store.restore(before, true)); };
   ask('Restore this backup?', `It has ${n} ${n === 1 ? 'day' : 'days'} and was made on ${new Date(b.exportedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. Your settings will be replaced by the ones in the backup.`, [['Keep my other days', run(false)], ['Replace everything', run(true), 'danger']]);
 }

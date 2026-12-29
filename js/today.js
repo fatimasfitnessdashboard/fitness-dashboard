@@ -68,7 +68,7 @@ const TODAY = {
   workout({ s, d, day, days, g, future }) {
     const acts = C.acts(day), pl = C.planned(s, d), n = C.sessions(days, d), t = g.sessions;
     const what = acts.length ? acts.map(a => ACTS[a]).join(', ') : pl ? (pl === 'rest' ? 'Rest day planned' : `${ACTS[pl]} planned`) : 'Nothing planned';
-    return { color: 'var(--c-workout)', sub: `${n} of ${t} strength sessions this week`, val: what, txt: 1, p: n / t, quick: pl && ACTS[pl] ? btn('act', `${acts.includes(pl) ? icon('check', 14) : ''}<span>${acts.includes(pl) ? 'Done' : 'Mark done'}</span>`, { cls: 'pill' + (acts.includes(pl) ? ' on' : ''), arg: pl, label: `${ACTS[pl]} done`, extra: `aria-pressed="${acts.includes(pl)}"` }) : '',
+    return { color: 'var(--c-workout)', sub: `${n} of ${t} strength sessions this week`, val: what, txt: 1, p: n / t, quick: (pl && pl !== 'rest' && pl !== 'treadmill' && L.prog(s, pl) && !acts.includes(pl) ? btn('work', L.log(day, pl) ? 'Continue' : 'Start', { cls: 'pill go', arg: pl }) : '') + (pl && ACTS[pl] ? btn('act', `${acts.includes(pl) ? icon('check', 14) : ''}<span>${acts.includes(pl) ? 'Done' : 'Mark done'}</span>`, { cls: 'pill' + (acts.includes(pl) ? ' on' : ''), arg: pl, label: `${ACTS[pl]} done`, extra: `aria-pressed="${acts.includes(pl)}"` }) : ''),
       body: `<div class="dots" aria-hidden="true">${Array.from({ length: Math.max(t, n) }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}<span>${n} of ${t} strength sessions this week</span></div>
       <p class="lbl">What did you do? Pick all that apply.</p><div class="chips">${Object.entries(ACTS).map(([k, v]) => btn('act', `${acts.includes(k) ? icon('check', 16) : ''}${v}`, { cls: 'chip' + (acts.includes(k) ? ' on' : ''), arg: k, dis: future, extra: `aria-pressed="${acts.includes(k)}"` })).join('')}</div>` };
   },
@@ -88,7 +88,7 @@ function cardOrder(s) {
 const cardSections = s => { const o = cardOrder(s); return Object.entries(SECTIONS).map(([name, ids]) => ({ name, cards: o.filter(c => ids.includes(c.id)) })).sort((a, b) => o.indexOf(a.cards[0]) - o.indexOf(b.cards[0])); };
 const num = v => { const t = String(v).trim().replace(/\s/g, '').replace(/,(\d{3})(?!\d)/g, '$1').replace(',', '.'); return t === '' ? null : /^-?\d*\.?\d+$|^\d+\.$/.test(t) ? Number(t) : NaN; };
 Object.assign(ACT, {
-  open(id) { S.sheet = id; render(); $('#sheet .ib').focus({ preventScroll: true }); },
+  open(id) { S.sheet = id; render(); const e = $('#sheet .ib'); if (e) e.focus({ preventScroll: true }); $('#sheet').scrollTop = 0; },
   closeSheet() { const id = S.sheet; if (!id) return; if (document.activeElement) document.activeElement.blur(); S.sheet = null; render(); const e = $(`[data-k="c-${id}"] .plus`); if (e) e.focus({ preventScroll: true }); },
   water(n) { Store.setDay(S.date, 'water.' + uid(), { ml: +n, t: Date.now() }); toast(`${n} ml added`); },
   addWater() { const e = $('#nw'), v = num(e.value); if (!(v >= 1 && v <= 5000)) return bad(e, 'Enter an amount from 1 to 5,000 ml.'); e.value = ''; ACT.water(Math.round(v)); },

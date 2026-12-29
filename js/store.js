@@ -1,6 +1,6 @@
 // Page state and the table of button actions, filled in by each section's file.
 const $ = (q, r = document) => r.querySelector(q);
-const S = { view: 'today', date: D.key(), metric: 'weight', period: 30, recs: 20, hist: 60, cw: 320, downloads: null };
+const S = { view: 'today', date: D.key(), metric: 'weight', avView: '', period: 30, recs: 20, hist: 60, cw: 320, downloads: null };
 const ACT = {};
 
 // Saving. Every change becomes a small patch that is written to this device at once,

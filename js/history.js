@@ -9,7 +9,7 @@ const HIST = {
       if (d.body && d.body.weight != null) bits.push(`${U.w(d.body.weight)} ${U.wUnit()}`);
       if (entries(d.food).length) bits.push(`${nf(f.kcal)} kcal`, `${nf(f.protein)} g protein`);
       if (w) bits.push(`${nf(w / 1000, 2)} L`); if (d.steps != null) bits.push(`${nf(d.steps)} steps`);
-      bits.push(...C.acts(d).map(a => ACTS[a]));
+      bits.push(...C.acts(d).map(a => ACTS[a]), ...WK.filter(q => L.log(d, q) && !C.acts(d).includes(q)).map(q => ACTS[q] + ' started')); const np = entries(d.photos).length; if (np) bits.push(np === 1 ? '1 photo' : np + ' photos');
       return `<div class="rec" data-k="${k}"><button type="button" class="open" data-act="openDay" data-arg="${k}">${ring(sc, { size: 38, w: 4, inner: `<i>${Math.round(sc * 100)}%</i>` })}<span class="ti"><b>${esc(D.fmt(k, { weekday: 'long', day: 'numeric' }))}</b><span>${esc(bits.join(', ') || (d.note ? 'Note' : 'Supplements'))}</span></span></button>${btn('delDay', icon('x', 18), { cls: 'ib', arg: k, label: 'Delete ' + D.long(k) })}</div>`;
     }).join('')}</div></section>`).join('') + (ks.length > S.hist ? btn('moreHist', 'Show earlier days', { cls: 'sec' }) : '');
   }

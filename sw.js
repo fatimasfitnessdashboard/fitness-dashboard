@@ -1,5 +1,5 @@
 // Keeps the app's own files on the phone so it opens without internet. No personal data passes through here.
-const V = 'fitness-bf80a277f9', FILES = ["./","manifest.webmanifest","css/app.css","vendor/supabase.js","js/config.js","js/cloud.js","js/account.js","js/body.js","js/calc.js","js/history.js","js/lib.js","js/main.js","js/settings.js","js/store.js","js/today.js","icons/180.png","icons/192.png","icons/512.png"];
+const V = 'fitness-7eaebd1aa9', FILES = ["./","manifest.webmanifest","css/app.css","vendor/supabase.js","js/config.js","js/cloud.js","js/photos.js","js/account.js","models/body.bin","js/avatar.js","js/body.js","js/calc.js","js/history.js","js/lib.js","js/main.js","js/settings.js","js/store.js","js/today.js","js/train.js","icons/180.png","icons/192.png","icons/512.png"];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('fitness-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
