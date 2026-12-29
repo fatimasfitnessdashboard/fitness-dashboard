@@ -29,7 +29,7 @@ const C = {
     return r ? r.steps : null;
   },
   water: day => entries(day.water).reduce((t, [, e]) => t + (e.ml || 0), 0),
-  food: day => entries(day.food).reduce((t, [, e]) => ({ kcal: t.kcal + (e.kcal || 0), protein: t.protein + (e.protein || 0) }), { kcal: 0, protein: 0 }),
+  food: day => entries(day.food).reduce((t, [, e]) => ({ kcal: t.kcal + (e.kcal || 0), protein: t.protein + (e.protein || 0), carbs: t.carbs + (e.carbs || 0), fat: t.fat + (e.fat || 0) }), { kcal: 0, protein: 0, carbs: 0, fat: 0 }),
   acts: day => entries(day.acts).map(([k]) => k).filter(k => ACTS[k]),
   supps: (s, d) => entries(s.supps).filter(([, v]) => (!v.from || v.from <= d) && (!v.until || d < v.until)).sort((a, b) => (a[1].order || 0) - (b[1].order || 0)),
   suppDone(s, d, day) {

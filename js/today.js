@@ -43,12 +43,12 @@ const TODAY = {
       body: `<div class="figs"><div><strong>${now == null ? '–' : U.w(now)}</strong><small>${u} now</small></div><div><strong>${goal == null ? '–' : U.w(goal)}</strong><small>${u} goal</small></div><div><strong>${now == null || goal == null ? '–' : U.w(Math.max(0, now - goal))}</strong><small>${u} to go</small></div></div>
       ${field(`day|body.weight|weight|30|250|Weight`, day.body && day.body.weight != null ? U.w(day.body.weight) : '', { label: 'Weigh-in for this day', unit: u, dis: future })}` };
   },
-  food({ d, day, g, future }) {
-    const f = C.food(day), left = g.kcal - f.kcal;
-    const rows = entries(day.food).sort((a, b) => (a[1].t || 0) - (b[1].t || 0)).map(([id, e]) => `<div class="fr" data-k="${id}">${field(`day|food.${id}.name|text|0|80|Name`, e.name, { label: 'Food', cls: 'g' })}${field(`day|food.${id}.kcal|int|0|5000|Calories`, e.kcal, { label: 'kcal' })}${field(`day|food.${id}.protein|num|0|400|Protein`, e.protein, { label: 'Protein g' })}${btn('delFood', icon('x', 18), { cls: 'ib', arg: id, label: 'Remove ' + (e.name || 'entry') })}</div>`).join('');
-    return { color: 'var(--c-kcal)', sub: left >= 0 ? `${nf(left)} kcal remaining` : `${nf(-left)} kcal over target`, val: `${nf(f.kcal)}<small> / ${nf(g.kcal)} kcal</small>`, p: f.kcal / g.kcal, foot: `${nf(f.protein)} of ${nf(g.protein)} g protein`,
-      body: `<div class="figs"><div><strong>${nf(f.kcal)}</strong><small>of ${nf(g.kcal)} kcal</small></div><div><strong>${left >= 0 ? nf(left) : '+' + nf(-left)}</strong><small>kcal ${left >= 0 ? 'left' : 'over'}</small></div><div><strong>${nf(f.protein)}</strong><small>of ${nf(g.protein)} g protein</small></div></div>${rows ? `<div class="rows">${rows}</div>` : ''}
-      ${future ? '' : `<div class="add"><label class="fld g"><span>Add what you ate</span><span class="box"><input id="nf-name" data-draft="1" maxlength="80" placeholder="Name" autocomplete="off"></span></label><label class="fld"><span>kcal</span><span class="box"><input id="nf-kcal" data-draft="1" inputmode="numeric" autocomplete="off"></span></label><label class="fld"><span>Protein g</span><span class="box"><input id="nf-prot" data-draft="1" inputmode="decimal" autocomplete="off"></span></label>${btn('addFood', 'Add', { cls: 'pri' })}</div>`}` };
+  food({ s, d, day, g, future }) {
+    const f = C.food(day), left = g.kcal - f.kcal, l = F.live(F.day(s, d, day)), pl = l.filter(x => !x.loose), nx = pl.find(x => !x.eaten);
+    const rows = l.filter(x => x.loose).map(e => { const id = e.key; return `<div class="fr" data-k="${id}">${field(`day|food.${id}.name|text|0|80|Name`, e.name, { label: 'Food', cls: 'g' })}${field(`day|food.${id}.kcal|int|0|5000|Calories`, e.kcal, { label: 'kcal' })}${field(`day|food.${id}.protein|num|0|400|Protein`, e.protein, { label: 'Protein g' })}${btn('delFood', icon('x', 18), { cls: 'ib', arg: id, label: 'Remove ' + (e.name || 'entry') })}</div>`; }).join('');
+    return { color: 'var(--c-kcal)', sub: left >= 0 ? `${nf(left)} kcal remaining` : `${nf(-left)} kcal over target`, val: `${nf(f.kcal)}<small> / ${nf(g.kcal)} kcal</small>`, p: f.kcal / g.kcal, foot: `${nf(f.protein)} of ${nf(g.protein)} g protein`, quick: nx ? btn('eat', `<span>Ate ${esc(nx.name)}</span>`, { cls: 'pill', arg: nx.key, label: `Mark ${nx.name} as eaten` }) : '',
+      body: `<div class="figs four"><div><strong>${nf(f.kcal)}</strong><small>of ${nf(g.kcal)} kcal</small></div>${['protein', 'carbs', 'fat'].map(k => `<div><strong>${nf(f[k])} g</strong><small>${k === 'protein' ? `of ${nf(g.protein)} protein` : k}</small></div>`).join('')}</div>${pl.length ? `<div class="recs">${pl.map(x => FOOD.row(x, future, 'q-')).join('')}</div>` : ''}${rows ? `<div class="rows">${rows}</div>` : ''}
+      ${future ? '' : FOOD.form('', false)}${btn('goFood', 'Open Food', { cls: 'sec' })}` };
   },
   water({ day, g, future }) {
     const w = C.water(day);
@@ -93,12 +93,14 @@ Object.assign(ACT, {
   water(n) { Store.setDay(S.date, 'water.' + uid(), { ml: +n, t: Date.now() }); toast(`${n} ml added`); },
   addWater() { const e = $('#nw'), v = num(e.value); if (!(v >= 1 && v <= 5000)) return bad(e, 'Enter an amount from 1 to 5,000 ml.'); e.value = ''; ACT.water(Math.round(v)); },
   delWater(id) { const o = Store.day(S.date).water[id], d = S.date; Store.setDay(d, 'water.' + id, null); toast(`${o.ml} ml removed`, () => Store.setDay(d, 'water.' + id, o)); },
-  addFood() {
-    const n = $('#nf-name'), k = $('#nf-kcal'), p = $('#nf-prot'), kv = num(k.value), pv = num(p.value);
-    if (!(kv >= 0 && kv <= 5000)) return bad(k, 'Enter calories from 0 to 5,000.');
-    if (pv !== null && !(pv >= 0 && pv <= 400)) return bad(p, 'Enter protein from 0 to 400 g.');
-    Store.setDay(S.date, 'food.' + uid(), { name: n.value.trim() || 'Quick entry', kcal: Math.round(kv), protein: pv ?? 0, t: Date.now() });
-    n.value = k.value = p.value = ''; toast('Added to this day');
+  goFood() { ACT.closeSheet(); go('food'); },
+  addFood(slot, _, later) {
+    const e = Object.fromEntries(['name', 'kcal', 'prot', 'carb', 'fat'].map(k => [k, $('#nf-' + k)])), v = Object.fromEntries(['kcal', 'prot', 'carb', 'fat'].map(k => [k, num(e[k].value)]));
+    if (!(v.kcal !== null && v.kcal >= 0 && v.kcal <= 5000)) return bad(e.kcal, 'Enter calories from 0 to 5,000.');
+    for (const [k, n, hi] of [['prot', 'protein', 400], ['carb', 'carbs', 800], ['fat', 'fat', 400]]) if (v[k] !== null && !(v[k] >= 0 && v[k] <= hi)) return bad(e[k], `Enter ${n} from 0 to ${hi} g.`);
+    const x = { name: e.name.value.trim() || 'Quick entry', kcal: Math.round(v.kcal), protein: v.prot ?? 0, carbs: v.carb, fat: v.fat, slot: slot || null, t: Date.now() }, plan = later || S.date > D.key();
+    Store.setDay(S.date, (plan ? 'menu.' : 'food.') + uid(), plan ? { ...x, own: true } : x);
+    Object.values(e).forEach(q => { q.value = ''; }); if (/^ma/.test(S.sheet || '')) ACT.closeSheet(); toast(plan ? 'Planned for this day' : 'Added to this day');
   },
   delFood(id) { const o = Store.day(S.date).food[id], d = S.date; Store.setDay(d, 'food.' + id, null); toast(`${o.name || 'Entry'} removed`, () => Store.setDay(d, 'food.' + id, o)); },
   act(k) {
