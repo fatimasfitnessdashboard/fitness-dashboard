@@ -30,7 +30,7 @@ function render() {
 // The panel that slides up over Today. The page behind it can't be used until it closes.
 function sheet() {
   const e = $('#sheet'), on = !!S.sheet && Store.ready() && !document.body.classList.contains('out');
-  if (!on) S.sheet = null; morph(e, !on ? '' : /^(ex|sum)\|/.test(S.sheet) ? TRAIN.sheet(S.sheet) : /^m[ilawn]\|/.test(S.sheet) ? FOOD.sheet(S.sheet) : /^ph\|/.test(S.sheet) ? P.sheet(S.sheet.slice(3)) : TODAY.sheet()); e.hidden = !on; $('#app').inert = on;
+  if (!on) S.sheet = null; morph(e, !on ? '' : /^(ex|sum)\|/.test(S.sheet) ? TRAIN.sheet(S.sheet) : /^m[ilawn]\|/.test(S.sheet) ? FOOD.sheet(S.sheet) : /^tr\|/.test(S.sheet) ? TODAY.treadSheet(...S.sheet.split('|').slice(1)) : /^ph\|/.test(S.sheet) ? P.sheet(S.sheet.slice(3)) : TODAY.sheet()); e.hidden = !on; $('#app').inert = on;
 }
 // Opened from the Home Screen, iOS can report a page height that leaves out the status bar and
 // leaves an empty strip under the tabs. When only that much is missing, use the full screen height.
@@ -82,7 +82,7 @@ function parse(f, raw) {
 }
 function commit(el) {
   const r = parse(el.dataset.f, el.value); el.toggleAttribute('data-bad', !!r.bad); if (r.bad) return r.bad;
-  const t = D.key(), k = r.scope === 'logday' && S.date > t ? t : S.date;
+  const t = D.key(), k = r.scope.startsWith('on@') ? r.scope.slice(3) : r.scope === 'logday' && S.date > t ? t : S.date;
   if (r.scope === 'set') Store.set(r.path, r.v);
   else if (r.scope === 'goal') Store.set(`goals.${t}.${r.path}`, r.v);
   else Store.setDay(k, r.path, r.v);
@@ -107,7 +107,7 @@ document.addEventListener('focusout', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.target.nodeName !== 'INPUT') return;
-  if (/^nf-/.test(e.target.id)) $('#sheet [data-act=addFood]').click(); else if (e.target.id === 'nw') ACT.addWater(); else e.target.blur();
+  if (/^nf-/.test(e.target.id)) $('#sheet [data-act=addFood]').click(); else if (e.target.id === 'nw') ACT.addWater(); else if (/^tr-(min|km|speed|incline|kcal|note)$/.test(e.target.id)) ACT.addTread(); else e.target.blur();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet && !$('#dlg').open) ACT.closeSheet(); });
 let drag = null; // Swipe the panel's top down, or tap outside it, to close.

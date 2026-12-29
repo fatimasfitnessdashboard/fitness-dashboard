@@ -50,9 +50,9 @@ const FOOD = {
   // Averages use only days with food logged, so an empty day never looks like a day without eating.
   avg(days, d) { const v = D.week(d).filter(k => days[k] && C.food(days[k]).kcal > 0).map(k => C.food(days[k])); return v.length ? { n: v.length, ...Object.fromEntries(NUT.map(k => [k, v.reduce((t, x) => t + x[k], 0) / v.length])) } : null; },
   overview(s, days, d) {
-    const w = D.week(d), a = this.avg(days, d), b = this.avg(days, D.add(d, -7)), g = C.goals(s, d), v = w.map(k => C.food(days[k] || {}).kcal), mx = Math.max(g.kcal * 1.15, ...v), sp = a && F.split(a);
+    const w = D.week(d), a = this.avg(days, d), b = this.avg(days, D.add(d, -7)), g = C.goals(s, d), v = w.map(k => C.food(days[k] || {}).kcal), sp = a && F.split(a);
     return `<section class="card" data-k="fweek"><h2>This week’s food</h2>${a ? `<p class="mut">Average of ${a.n} ${a.n === 1 ? 'day' : 'days'} with food logged${b ? `. The week before: ${nf(b.kcal)} kcal, ${nf(b.protein)} g protein` : ''}</p><div class="figs four"><div><strong>${nf(a.kcal)}</strong><small>kcal a day</small></div>${['protein', 'carbs', 'fat'].map((k, i) => `<div><strong>${nf(a[k])} g</strong><small>${k}, ${Math.round(sp[i] * 100)}%</small></div>`).join('')}</div>` : '<p class="mut">Averages appear once you tick or add something you ate.</p>'}
-      <div class="wkb" role="img" aria-label="${esc(w.map((k, i) => `${DAYS[i]} ${v[i] ? nf(v[i]) + ' kcal' : 'nothing logged'}`).join(', '))}"><i class="tl" style="bottom:calc(20px + ${(g.kcal / mx * 100).toFixed(1)}% * .74)"></i>${w.map((k, i) => `<div data-k="${i}"><small>${v[i] ? nf(v[i]) : ''}</small><b style="height:${(v[i] / mx * 74).toFixed(1)}%"></b><span>${DAYS[i].slice(0, 3)}</span></div>`).join('')}</div><p class="mut">The dashed line is your ${nf(g.kcal)} kcal target. ${btnLink('Change it in Settings', 'setup')}</p></section>`;
+      ${bars7(v, g.kcal, 'var(--c-kcal)', x => nf(x), 'kcal')}<p class="mut">The dashed line is your ${nf(g.kcal)} kcal target. ${btnLink('Change it in Settings', 'setup')}</p></section>`;
   },
   plan(s, d) {
     if (!F.meals(s).length) return '';
