@@ -17,6 +17,6 @@ const HIST = {
 Object.assign(ACT, {
   openDay(k) { S.date = k; go('today'); }, moreHist() { S.hist += 60; draw(); },
   delDay(k) {
-    ask(`Delete ${D.long(k)}?`, 'Everything logged for this day will be removed.', [['Delete day', () => { const o = Store.day(k); Store.remove('days/' + k); toast(`${D.short(k)} deleted`, () => Store.patch('days/' + k, o)); }, 'danger']]);
+    ask(`Delete ${D.long(k)}?`, 'Everything logged for this day will be removed. Your grocery lists stay.', [['Delete day', () => { const o = Store.day(k); Store.remove('days/' + k); if (o.shop) Store.patch('days/' + k, { shop: o.shop }); toast(`${D.short(k)} deleted`, () => Store.patch('days/' + k, o)); }, 'danger']]);
   }
 });

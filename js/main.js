@@ -6,7 +6,7 @@ function header() {
   const st = Store.status(), t = D.key();
   const save = Store.ready() ? `<button type="button" class="save ${st.s}" data-act="saveInfo" aria-label="Save status: ${st.t}">${icon(st.s === 'ok' ? 'check' : 'cloud', 16)}<span>${st.t}</span></button>` : '';
   if (S.view === 'train' && S.work && Store.ready()) return `<div class="hrow">${btn('back', icon('left', 22), { cls: 'ib back', label: 'Back to Training' })}<div class="ttl"><h1>${ACTS[S.work]}</h1><span>${S.date === t ? '' : esc(D.fmt(S.date, { weekday: 'short', day: 'numeric', month: 'short' })) + ', '}<span id="elapsed">${clockTxt()}</span></span></div><span class="sp"></span>${save}</div>`;
-  if (!['today', 'train', 'food'].includes(S.view)) return `<div class="hrow"><h1>${VIEWS[S.view][0]}</h1>${save}</div>`;
+  if (!['today', 'train', 'food'].includes(S.view) || (S.view === 'food' && S.shop)) return `<div class="hrow"><h1>${VIEWS[S.view][0]}</h1>${save}</div>`;
   const name = S.view === 'train' ? 'Training' : S.view === 'food' ? 'Food' : S.date === t ? 'Today' : S.date === D.add(t, -1) ? 'Yesterday' : S.date === D.add(t, 1) ? 'Tomorrow' : D.fmt(S.date, { weekday: 'long' });
   return `<div class="hrow ${S.date === t ? '' : 'away'}"><label class="date"><h1>${name}</h1><span>${esc(D.fmt(S.date, { day: 'numeric', month: 'long', year: 'numeric' }))}${icon('down', 14)}</span><input id="pick" type="date" value="${S.date}" aria-label="Choose a date"></label><span class="sp"></span>${save}${S.date === t ? '' : btn('now', 'Today', { cls: 'sec' })}${btn('prev', icon('left', 20), { cls: 'ib', label: 'Previous day' })}${btn('next', icon('right', 20), { cls: 'ib end', label: 'Next day' })}</div>`;
 }
@@ -30,7 +30,7 @@ function render() {
 // The panel that slides up over Today. The page behind it can't be used until it closes.
 function sheet() {
   const e = $('#sheet'), on = !!S.sheet && Store.ready() && !document.body.classList.contains('out');
-  if (!on) S.sheet = null; morph(e, !on ? '' : /^(ex|sum)\|/.test(S.sheet) ? TRAIN.sheet(S.sheet) : /^m[ilawn]\|/.test(S.sheet) ? FOOD.sheet(S.sheet) : /^su\|/.test(S.sheet) ? TODAY.suppSheet(S.sheet.slice(3)) : /^tr\|/.test(S.sheet) ? TODAY.treadSheet(...S.sheet.split('|').slice(1)) : /^ph\|/.test(S.sheet) ? P.sheet(S.sheet.slice(3)) : TODAY.sheet()); e.hidden = !on; $('#app').inert = on;
+  if (!on) S.sheet = null; morph(e, !on ? '' : /^(ex|sum)\|/.test(S.sheet) ? TRAIN.sheet(S.sheet) : /^m[ilawn]\|/.test(S.sheet) ? FOOD.sheet(S.sheet) : /^g[ai]\|/.test(S.sheet) ? SHOP.sheet(S.sheet) : /^su\|/.test(S.sheet) ? TODAY.suppSheet(S.sheet.slice(3)) : /^tr\|/.test(S.sheet) ? TODAY.treadSheet(...S.sheet.split('|').slice(1)) : /^ph\|/.test(S.sheet) ? P.sheet(S.sheet.slice(3)) : TODAY.sheet()); e.hidden = !on; $('#app').inert = on;
 }
 // Opened from the Home Screen, iOS can report a page height that leaves out the status bar and
 // leaves an empty strip under the tabs. When only that much is missing, use the full screen height.
@@ -83,7 +83,7 @@ function parse(f, raw) {
 function commit(el) {
   const r = parse(el.dataset.f, el.value); el.toggleAttribute('data-bad', !!r.bad); if (r.bad) return r.bad;
   const t = D.key(), k = r.scope.startsWith('on@') ? r.scope.slice(3) : r.scope === 'logday' && S.date > t ? t : S.date;
-  if (r.scope === 'set') Store.set(r.path, r.v);
+  if (r.scope === 'set') { if (r.path.startsWith('shop.')) G.freeze(); Store.set(r.path, r.v); }
   else if (r.scope === 'goal') Store.set(`goals.${t}.${r.path}`, r.v);
   else Store.setDay(k, r.path, r.v);
   const w = /^lifts\.(\w+)\.ex\./.exec(r.path); if (w && r.scope === 'day') tally(w[1]); if (r.scope === 'day') mealSync(r.path, r.v);
@@ -107,7 +107,7 @@ document.addEventListener('focusout', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.target.nodeName !== 'INPUT') return;
-  if (/^nf-/.test(e.target.id)) $('#sheet [data-act=addFood]').click(); else if (e.target.id === 'nw') ACT.addWater(); else if (e.target.id === 'nhab') ACT.habAdd(); else if (/^tr-(min|km|speed|incline|kcal|note)$/.test(e.target.id)) ACT.addTread(); else e.target.blur();
+  if (/^nf-/.test(e.target.id)) $('#sheet [data-act=addFood]').click(); else if (e.target.id === 'nw') ACT.addWater(); else if (e.target.id === 'nhab') ACT.habAdd(); else if (/^ng-/.test(e.target.id)) ACT.shopPut(); else if (/^tr-(min|km|speed|incline|kcal|note)$/.test(e.target.id)) ACT.addTread(); else e.target.blur();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet && !$('#dlg').open) ACT.closeSheet(); });
 let drag = null; // Swipe the panel's top down, or tap outside it, to close.

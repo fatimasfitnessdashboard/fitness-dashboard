@@ -31,6 +31,7 @@ const FOOD = {
     return `<div class="rec mr ${x.eaten ? 'ate' : ''}" data-k="${k}${x.key}"><button type="button" class="cbx ${x.eaten ? 'on' : ''}" data-act="eat" data-arg="${x.key}" aria-pressed="${x.eaten}" aria-label="${esc(x.name)}, eaten" ${future ? 'disabled' : ''}><i>${icon('check', 16)}</i></button><button type="button" class="open" data-act="mealOpen" data-arg="${x.key}"><span class="ti"><b>${esc(x.name)}</b><span>${F.nums(x)}${x.time ? `, ${esc(x.time)}` : ''}${x.swapped ? ', swapped' : x.extra && !x.eaten ? ', added' : ''}</span></span><span class="chev r">${icon('right', 16)}</span></button></div>`;
   },
   html() {
+    if (S.shop) return SHOP.html();
     const s = Store.settings(), d = S.date, day = Store.day(d), days = Store.days(), g = C.goals(s, d), future = d > D.key(), all = F.day(s, d, day), l = F.live(all), ate = l.filter(x => x.eaten), t = F.total(ate), rest = F.total(l.filter(x => !x.eaten)), left = g.kcal - t.kcal, off = all.filter(x => x.off && !x.eaten);
     const week = D.week(d).map(k => { const c = C.food(days[k] || {}), gk = C.goals(s, k).kcal; return `<button type="button" class="wd ${k === d ? 'on' : ''}" data-act="date" data-arg="${k}" aria-label="${esc(D.long(k))}" ${k === d ? 'aria-current="date"' : ''}><span>${DAYS[D.dow(k)][0]}</span>${ring(c.kcal / gk, { size: 30, w: 3, color: 'var(--c-kcal)', inner: `<b>${D.parse(k).getDate()}</b>`, label: `${nf(c.kcal)} kcal` })}</button>`; }).join('');
     const mac = ['protein', 'carbs', 'fat'], sp = F.split(t);
@@ -39,7 +40,7 @@ const FOOD = {
       ${l.length > ate.length ? `<p class="plan">${ate.length ? 'With the rest of your plan' : 'Your plan for this day'}: ${nf(t.kcal + rest.kcal)} kcal, ${nf(t.protein + rest.protein)} g protein</p>` : ''}</section>`;
     const slot = k => { const q = l.filter(x => x.slot === k), n = F.total(q.filter(x => x.eaten)).kcal; return `<section class="card slot-c" data-k="sl-${k}"><div class="hd2"><h2>${SLOTS[k]}</h2><span class="sp mut">${n ? nf(n) + ' kcal' : ''}</span>${btn('mealAdd', icon('plus', 18), { cls: 'ib', arg: k, label: 'Add to ' + SLOTS[k].toLowerCase() })}</div>${q.length ? `<div class="recs">${q.map(x => this.row(x, future)).join('')}</div>` : `<p class="mut">Nothing planned. Tap + to add something.</p>`}</section>`; };
     const loose = l.filter(x => !SLOTS[x.slot]);
-    return `<div class="week" role="group" aria-label="This week">${week}</div>${future ? '<p class="note">You can plan and swap meals for this day now, and tick them once it comes.</p>' : ''}${top}
+    return `${SHOP.seg()}<div class="week" role="group" aria-label="This week">${week}</div>${future ? '<p class="note">You can plan and swap meals for this day now, and tick them once it comes.</p>' : ''}${top}
       ${!F.meals(s).length ? `<section class="card" data-k="nomeals"><h2>Add your meal plan</h2><p>Load your private meal plan file once, on either device. Your meals then sync to the other one, and nothing you’ve logged changes.</p><label class="pri file">Load meal plan<input id="imp" type="file" accept=".json,.txt,application/json,text/plain"></label></section>` : ''}
       <div class="grid two">${Object.keys(SLOTS).map(slot).join('')}</div>
       ${loose.length ? `<section class="card" data-k="sl-other"><h2>Also eaten</h2><div class="recs">${loose.map(x => this.row(x, future)).join('')}</div></section>` : ''}

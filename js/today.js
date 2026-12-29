@@ -19,7 +19,7 @@ const TODAY = {
   },
   tile(id, x) {
     const b = this[id](x);
-    return `<article class="tile ${WIDE.includes(id) ? 'w' : ''}" data-k="c-${id}">${b.under || ''}<div class="th"><b style="color:${b.color}">${icon(id, 18)}</b><span>${CARDS[id]}</span><button type="button" class="plus" data-act="open" data-arg="${id}" aria-label="Open ${CARDS[id].toLowerCase()}"><i>${icon(x.future || WIDE.includes(id) ? 'right' : 'plus', 17)}</i></button></div>
+    return `<article class="tile ${WIDE.includes(id) ? 'w' : ''}" data-k="c-${id}">${b.under || ''}<div class="th"><b style="color:${b.color}">${icon(id, 18)}</b><span>${CARDS[id]}</span><button type="button" class="plus" data-act="open" data-arg="${id}" aria-label="Open ${CARDS[id].toLowerCase()}"><i>${icon(x.future || id === 'shop' || WIDE.includes(id) ? 'right' : 'plus', 17)}</i></button></div>
       ${b.tile || `<div class="val ${b.txt ? 'txt' : ''}">${b.val}</div><p class="mut">${b.sub}</p>${b.p == null ? '' : bar(b.p, b.color, b.mark)}${b.extra || ''}${b.quick && !x.future ? `<div class="q">${b.quick}</div>` : b.foot ? `<p class="mut ln2">${b.foot}</p>` : ''}`}</article>`;
   },
   // Everything for one card: full figures, entries to edit, and the form to add more.
@@ -70,13 +70,13 @@ function cardOrder(s) {
 }
 const num = v => { const t = String(v).trim().replace(/\s/g, '').replace(/,(\d{3})(?!\d)/g, '$1').replace(',', '.'); return t === '' ? null : /^-?\d*\.?\d+$|^\d+\.$/.test(t) ? Number(t) : NaN; };
 Object.assign(ACT, {
-  open(id) { S.sheet = id; S.wko = 0; render(); const e = $('#sheet .ib'); if (e) e.focus({ preventScroll: true }); $('#sheet').scrollTop = 0; },
+  open(id) { if (id === 'shop') { S.shop = true; S.wk = null; return go('food'); } S.sheet = id; S.wko = 0; render(); const e = $('#sheet .ib'); if (e) e.focus({ preventScroll: true }); $('#sheet').scrollTop = 0; },
   closeSheet() { const id = S.sheet; if (!id) return; if (document.activeElement) document.activeElement.blur(); S.sheet = null; if (S.back) { S.date = S.back; S.back = null; } render(); const e = $(`[data-k="c-${id}"] .plus`); if (e) e.focus({ preventScroll: true }); },
   water(n) { Store.setDay(S.date, 'water.' + uid(), { ml: +n, t: Date.now() }); toast(`${n} ml added`); },
   addWater() { const e = $('#nw'), v = num(e.value); if (!(v >= 1 && v <= 5000)) return bad(e, 'Enter an amount from 1 to 5,000 ml.'); e.value = ''; ACT.water(Math.round(v)); },
   delWater(id) { const o = Store.day(S.date).water[id], d = S.date; Store.setDay(d, 'water.' + id, null); toast(`${o.ml} ml removed`, () => Store.setDay(d, 'water.' + id, o)); },
   goTrain() { S.back = null; ACT.closeSheet(); go('train'); },
-  goFood() { S.back = null; ACT.closeSheet(); go('food'); },
+  goFood() { S.back = null; S.shop = false; ACT.closeSheet(); go('food'); },
   addFood(slot, _, later) {
     const e = Object.fromEntries(['name', 'kcal', 'prot', 'carb', 'fat'].map(k => [k, $('#nf-' + k)])), v = Object.fromEntries(['kcal', 'prot', 'carb', 'fat'].map(k => [k, num(e[k].value)]));
     if (!(v.kcal !== null && v.kcal >= 0 && v.kcal <= 5000)) return bad(e.kcal, 'Enter calories from 0 to 5,000.');

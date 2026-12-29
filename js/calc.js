@@ -8,7 +8,7 @@ const BODY = {
   thigh: { n: 'Thigh', t: 'len', lo: 25, hi: 120 }, arm: { n: 'Arm', t: 'len', lo: 12, hi: 80 }, chest: { n: 'Chest', t: 'len', lo: 50, hi: 200 },
   fat: { n: 'Body fat', t: 'pct', lo: 5, hi: 65 }, lean: { n: 'Lean mass', t: 'weight', lo: 20, hi: 150 }
 };
-const CARDS = { food: 'Food', water: 'Water', workout: 'Training', steps: 'Steps', cal: 'Activity calendar', habits: 'Habit tracker', supps: 'Supplements', weight: 'Weight', sleep: 'Sleep and recovery', note: 'Notes' };
+const CARDS = { food: 'Food', water: 'Water', workout: 'Training', steps: 'Steps', cal: 'Activity calendar', habits: 'Habit tracker', supps: 'Supplements', shop: 'Groceries', weight: 'Weight', sleep: 'Sleep and recovery', note: 'Notes' };
 const WIDE = ['cal', 'habits'];
 const DEFAULTS = {
   goals: { '2000-01-01': { kcal: 2000, protein: 100, water: 3000, steps: 10000, sessions: 3 } },
