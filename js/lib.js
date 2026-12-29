@@ -68,7 +68,7 @@ const bar = (p, color, mark) => `<div class="bar"><i style="width:${(Math.max(0,
 
 // One-measure time chart: dots for entries, line for the average (or the entries), dashed goal.
 function chart(id, { from, to, dots, line, goal, unit, goalName = 'Goal', width }) {
-  const W = Math.max(260, width), H = 230, L = 40, R = 12, T = 16, B = 28;
+  const W = Math.max(260, width), H = 190, L = 40, R = 12, T = 16, B = 28;
   const span = Math.max(1, D.diff(from, to));
   const vals = [...dots, ...line].map(p => p.v).concat(goal ?? []);
   let lo = Math.min(...vals), hi = Math.max(...vals);

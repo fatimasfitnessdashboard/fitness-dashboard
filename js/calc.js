@@ -8,12 +8,13 @@ const BODY = {
   thigh: { n: 'Thigh', t: 'len', lo: 25, hi: 120 }, arm: { n: 'Arm', t: 'len', lo: 12, hi: 80 }, chest: { n: 'Chest', t: 'len', lo: 50, hi: 200 },
   fat: { n: 'Body fat', t: 'pct', lo: 5, hi: 65 }, lean: { n: 'Lean mass', t: 'weight', lo: 20, hi: 150 }
 };
-const CARDS = { weight: 'Weight', food: 'Calories and protein', water: 'Water', steps: 'Steps', workout: 'Workout', supps: 'Supplements', note: 'Notes' };
+const CARDS = { food: 'Food', water: 'Water', supps: 'Supplements', workout: 'Workout', steps: 'Steps', weight: 'Weight', note: 'Notes' };
+const SECTIONS = { Nutrition: ['food', 'water', 'supps'], Training: ['workout', 'steps'], 'Body and notes': ['weight', 'note'] };
 const DEFAULTS = {
   goals: { '2000-01-01': { kcal: 2000, protein: 100, water: 3000, steps: 10000, sessions: 3 } },
   habits: { kcal: true, protein: true, water: true, steps: true, workout: true, supps: true, weight: false },
   profile: {}, estimates: {}, schedule: {}, supps: {}, stepPlan: {}, units: { weight: 'kg', length: 'cm' },
-  look: { theme: 'charcoal', accent: 'purple' }, cards: {}
+  look: { mode: 'black', tint: 'coral' }, cards: {}
 };
 const C = {
   goals(s, d) {
@@ -42,12 +43,12 @@ const C = {
   parts(s, d, day) {
     const g = C.goals(s, d), f = C.food(day), sp = C.suppDone(s, d, day), pl = C.planned(s, d), acts = C.acts(day), w = C.water(day);
     const v = {
-      kcal: { p: f.kcal / g.kcal, credit: C.kcalCredit(f.kcal / g.kcal), txt: `${nf(f.kcal)} / ${nf(g.kcal)} kcal` },
-      protein: { p: f.protein / g.protein, txt: `${nf(f.protein)} / ${nf(g.protein)} g` },
-      water: { p: w / g.water, txt: `${nf(w / 1000, 2)} / ${nf(g.water / 1000, 2)} L` },
-      steps: { p: (day.steps || 0) / g.steps, txt: `${nf(day.steps || 0)} / ${nf(g.steps)}` },
-      workout: { p: acts.length ? 1 : 0, txt: acts.length ? acts.map(a => ACTS[a]).join(', ') : pl ? (pl === 'rest' ? 'Rest day' : `${ACTS[pl]} planned`) : 'Nothing planned', skip: !acts.length && (!pl || pl === 'rest') },
-      supps: { p: sp.p, txt: sp.total ? `${sp.taken} / ${sp.total} taken` : 'None set up', skip: !sp.total },
+      kcal: { p: f.kcal / g.kcal, credit: C.kcalCredit(f.kcal / g.kcal), txt: nf(f.kcal), of: nf(g.kcal) },
+      protein: { p: f.protein / g.protein, txt: nf(f.protein), of: nf(g.protein) + ' g' },
+      water: { p: w / g.water, txt: nf(w / 1000, 2), of: nf(g.water / 1000, 2) + ' L' },
+      steps: { p: (day.steps || 0) / g.steps, txt: nf(day.steps || 0), of: nf(g.steps) },
+      workout: { p: acts.length ? 1 : 0, txt: acts.length ? acts.map(a => ACTS[a]).join(', ') : pl ? (pl === 'rest' ? 'Rest day' : ACTS[pl]) : 'None planned', skip: !acts.length && (!pl || pl === 'rest') },
+      supps: { p: sp.p, txt: sp.total ? nf(sp.taken) : 'None set up', of: sp.total || '', skip: !sp.total },
       weight: { p: day.body && day.body.weight ? 1 : 0, txt: day.body && day.body.weight ? 'Logged' : 'Not logged' }
     };
     const on = { ...DEFAULTS.habits, ...Object.fromEntries(entries(s.habits)) };

@@ -7,31 +7,44 @@ function header() {
   const save = Store.ready() ? `<button type="button" class="save ${st.s}" data-act="saveInfo" aria-label="Save status: ${st.t}">${icon(st.s === 'ok' ? 'check' : 'cloud', 16)}<span>${st.t}</span></button>` : '';
   if (S.view !== 'today') return `<div class="hrow"><h1>${VIEWS[S.view][0]}</h1>${save}</div>`;
   const name = S.date === t ? 'Today' : S.date === D.add(t, -1) ? 'Yesterday' : S.date === D.add(t, 1) ? 'Tomorrow' : D.fmt(S.date, { weekday: 'long' });
-  return `<div class="hrow">${btn('prev', icon('left'), { cls: 'ib', label: 'Previous day' })}<label class="date"><h1>${name}</h1><span>${esc(D.fmt(S.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</span><input id="pick" type="date" value="${S.date}" aria-label="Choose a date"></label>${btn('next', icon('right'), { cls: 'ib', label: 'Next day' })}${S.date === t ? '' : btn('now', 'Today', { cls: 'sec' })}<span class="sp"></span>${save}</div>`;
+  return `<div class="hrow ${S.date === t ? '' : 'away'}"><label class="date"><h1>${name}</h1><span>${esc(D.fmt(S.date, { day: 'numeric', month: 'long', year: 'numeric' }))}${icon('down', 14)}</span><input id="pick" type="date" value="${S.date}" aria-label="Choose a date"></label><span class="sp"></span>${save}${S.date === t ? '' : btn('now', 'Today', { cls: 'sec' })}${btn('prev', icon('left', 20), { cls: 'ib', label: 'Previous day' })}${btn('next', icon('right', 20), { cls: 'ib end', label: 'Next day' })}</div>`;
 }
 function draw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }
 function render() {
-  setLook(Store.settings());
+  setLook(Store.settings()); fit();
   morph($('#top'), header());
   const keep = new Set(Object.keys(VIEWS));
   morph($('#nav'), [...keep].map(k => `<a href="#${k}" data-k="${k}" class="${S.view === k ? 'on' : ''}" ${S.view === k ? 'aria-current="page"' : ''}>${icon(VIEWS[k][2], 24)}<span>${VIEWS[k][0]}</span></a>`).join(''));
   const m = $('#main'), sign = self.CLOUD && Cloud.st.loaded && (!Cloud.st.user || Cloud.st.recover || S.again);
   document.body.classList.toggle('out', !!sign);
-  if (sign) { morph(m, SIGN.html()); return; }
+  if (sign) { sheet(); morph(m, SIGN.html()); return; }
   if (!Store.ready()) {
     if (problem) morph(m, `<div class="wait"><b>${esc(problem[0])}</b><p>${esc(problem[1])}</p></div>`);
     return;
   }
   if (self.CLOUD && !Object.keys(Store.backup().settings).length && !Object.keys(Store.days()).length && !S.skip) { morph(m, welcome()); return; }
-  if (S.view === 'body') S.cw = Math.min(m.clientWidth, 1200) - (innerWidth >= 700 ? 88 : 64);
-  morph(m, `<div class="view" data-k="v-${S.view}">${VIEWS[S.view][1].html()}</div>`);
+  if (S.view === 'body') S.cw = Math.min(m.clientWidth, 1200) - (innerWidth >= 700 ? 86 : 62);
+  morph(m, `<div class="view" data-k="v-${S.view}">${VIEWS[S.view][1].html()}</div>`); sheet();
+}
+// The panel that slides up over Today. The page behind it can't be used until it closes.
+function sheet() {
+  const e = $('#sheet'), on = S.view === 'today' && !!S.sheet && Store.ready() && !document.body.classList.contains('out');
+  if (!on) S.sheet = null; morph(e, on ? TODAY.sheet() : ''); e.hidden = !on; $('#app').inert = on;
+}
+// Opened from the Home Screen, iOS can report a page height that leaves out the status bar and
+// leaves an empty strip under the tabs. When only that much is missing, use the full screen height.
+function fit() {
+  const e = document.activeElement; if (e && /INPUT|TEXTAREA|SELECT/.test(e.nodeName)) return;
+  const up = innerHeight >= innerWidth, a = Math.max(screen.width, screen.height), b = Math.min(screen.width, screen.height), h = up ? a : b, gap = h - innerHeight;
+  const full = navigator.standalone === true && innerWidth === (up ? b : a) && gap > 0 && gap <= 70;
+  document.documentElement.style.setProperty('--h', full ? h + 'px' : ''); if (scrollY) scrollTo(0, 0);
 }
 // First run: bring in the starter file or a backup.
 const welcome = () => `<div class="empty wel" data-k="wel"><b>Welcome to your dashboard</b><p>Load your starter file or a backup to bring in your targets and settings.</p><label class="pri file">Load a file<input id="imp" type="file" accept=".json,.txt,application/json,text/plain"></label>${btn('skip', 'Start without one', { cls: 'sec' })}</div>`;
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else route(); }
 function route() {
   const v = location.hash.slice(1), nv = VIEWS[v] ? v : 'today', ch = nv !== S.view;
-  S.view = nv; Store.flush(); render(); if (ch) $('#main').scrollTop = 0;
+  S.view = nv; S.sheet = null; Store.flush(); render(); if (ch) $('#main').scrollTop = 0;
 }
 
 let toastT = 0;
@@ -93,7 +106,11 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.target.nodeName !== 'INPUT') return;
   if (/^nf-/.test(e.target.id)) ACT.addFood(); else if (e.target.id === 'nw') ACT.addWater(); else e.target.blur();
 });
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset.arg, b); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet && !$('#dlg').open) ACT.closeSheet(); });
+let drag = null; // Swipe the panel's top down, or tap outside it, to close.
+$('#sheet').addEventListener('pointerdown', e => { drag = e.target.closest('.shh') && !e.target.closest('button') ? e.clientY : null; });
+addEventListener('pointerup', e => { if (drag !== null && e.clientY - drag > 40) ACT.closeSheet(); drag = null; });
+document.addEventListener('click', e => { if (e.target.id === 'sheet') return ACT.closeSheet(); const b = e.target.closest('[data-act]'); if (b && !b.disabled && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset.arg, b); });
 function tip(e) {
   const c = e.target.closest && e.target.closest('.chart'); document.querySelectorAll('.chart').forEach(x => { if (x !== c) hideTip(x); }); if (!c) return;
   const pts = JSON.parse(c.dataset.pts), x = e.clientX - c.getBoundingClientRect().left; if (!pts.length) return;

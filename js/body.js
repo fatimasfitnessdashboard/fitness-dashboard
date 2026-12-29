@@ -19,7 +19,7 @@ const BODYV = {
     const d = S.date > today ? today : S.date, b = Store.day(d).body || {}, est = s.estimates || {}, h = p.height;
     const recs = Object.keys(days).filter(k => entries(days[k].body).length).sort().reverse(), shown = recs.slice(0, S.recs);
     return `<div class="grid two">
-    <section class="card wide" data-k="trend"><div class="seg wrap" role="group" aria-label="Measurement">${Object.entries(BODY).map(([k, v]) => btn('metric', v.n, { arg: k, cls: k === m ? 'on' : '', extra: `aria-pressed="${k === m}"` })).join('')}</div>
+    <section class="card wide" data-k="trend"><div class="pills" role="group" aria-label="Measurement">${Object.entries(BODY).map(([k, v]) => btn('metric', v.n, { arg: k, cls: 'pill' + (k === m ? ' on' : ''), extra: `aria-pressed="${k === m}"` })).join('')}</div>
       <div class="figs"><div><strong>${last ? bTxt(m, last.v) : m === 'weight' && p.startWeight != null ? U.w(p.startWeight) : '–'}</strong><small>${u} ${last ? 'on ' + D.short(last.k) : m === 'weight' && p.startWeight != null ? 'starting weight' : 'nothing logged'}</small></div>
       <div><strong>${avg == null ? '–' : bTxt(m, avg)}</strong><small>7-day average${avg != null && prev != null ? `, ${sign(bOut(m, avg) - bOut(m, prev))} on last week` : ''}</small></div>
       <div><strong>${pct == null ? '–' : sign(pct) + '%'}</strong><small>since first entry</small></div></div>
