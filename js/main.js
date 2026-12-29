@@ -118,9 +118,9 @@ function tip(e) {
   const c = e.target.closest && e.target.closest('.chart'); document.querySelectorAll('.chart').forEach(x => { if (x !== c) hideTip(x); }); if (!c) return;
   const pts = JSON.parse(c.dataset.pts), x = e.clientX - c.getBoundingClientRect().left; if (!pts.length) return;
   const p = pts.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)), g = $('.cur', c), t = $('.tip', c);
-  g.style.display = ''; g.children[0].setAttribute('x1', p.x); g.children[0].setAttribute('x2', p.x); g.children[1].setAttribute('cx', p.x); g.children[1].setAttribute('cy', p.y);
+  g.style.display = ''; g.children[0].setAttribute('x1', p.x); g.children[0].setAttribute('x2', p.x); g.children[1].setAttribute('cx', p.x); g.children[1].setAttribute('cy', p.y); if (g.children[2]) { g.children[2].style.display = p.y2 == null ? 'none' : ''; g.children[2].setAttribute('cx', p.x); g.children[2].setAttribute('cy', p.y2 ?? 0); }
   t.hidden = false; t.textContent = p.t; const s = document.createElement('span'); s.textContent = p.s; t.append(s);
-  t.style.left = Math.max(0, Math.min(c.clientWidth - t.offsetWidth, p.x - t.offsetWidth / 2)) + 'px'; t.style.top = Math.max(0, p.y - t.offsetHeight - 14) + 'px';
+  t.style.left = Math.max(0, Math.min(c.clientWidth - t.offsetWidth, p.x - t.offsetWidth / 2)) + 'px'; t.style.top = (p.y2 != null && p.y2 - p.y > t.offsetHeight + 20 ? (p.y + p.y2 - t.offsetHeight) / 2 : Math.max(0, p.y - t.offsetHeight - 14)) + 'px';
 }
 function hideTip(c) { $('.cur', c).style.display = 'none'; $('.tip', c).hidden = true; }
 document.addEventListener('pointermove', tip); document.addEventListener('pointerdown', tip);
