@@ -83,9 +83,10 @@ Object.assign(ACT, {
     const e = Object.fromEntries(['name', 'kcal', 'prot', 'carb', 'fat'].map(k => [k, $('#nf-' + k)])), v = Object.fromEntries(['kcal', 'prot', 'carb', 'fat'].map(k => [k, num(e[k].value)]));
     if (!(v.kcal !== null && v.kcal >= 0 && v.kcal <= 5000)) return bad(e.kcal, 'Enter calories from 0 to 5,000.');
     for (const [k, n, hi] of [['prot', 'protein', 400], ['carb', 'carbs', 800], ['fat', 'fat', 400]]) if (v[k] !== null && !(v[k] >= 0 && v[k] <= hi)) return bad(e[k], `Enter ${n} from 0 to ${hi} g.`);
-    const x = { name: e.name.value.trim() || 'Quick entry', kcal: Math.round(v.kcal), protein: v.prot ?? 0, carbs: v.carb, fat: v.fat, slot: slot || null, t: Date.now() }, plan = later || S.date > D.key();
+    const x = { name: e.name.value.trim() || 'Quick entry', kcal: Math.round(v.kcal), protein: v.prot ?? 0, carbs: v.carb, fat: v.fat, slot: slot || null, t: Date.now() }, plan = later || S.date > D.key(), keep = S.keep && e.name.value.trim(); if (S.keep && !keep) return bad(e.name, 'Give it a name so you can find it again.');
+    const s = Store.settings(), id = uid(), old = keep && F.same(s, { ...x, ing: null }); if (keep && !old) Store.set('meals.' + id, { name: x.name, kcal: x.kcal, protein: x.protein, carbs: x.carbs, fat: x.fat, slot: slot || 'snack', mine: true, o: Math.max(0, ...F.meals(s).map(m => m.o || 0)) + 1 }); S.keep = false; if (keep) x.meal = old ? old.id : id;
     Store.setDay(S.date, (plan ? 'menu.' : 'food.') + uid(), plan ? { ...x, own: true } : x);
-    Object.values(e).forEach(q => { q.value = ''; }); if (/^ma/.test(S.sheet || '')) ACT.closeSheet(); toast(plan ? 'Planned for this day' : 'Added to this day');
+    Object.values(e).forEach(q => { q.value = ''; }); if (/^ma/.test(S.sheet || '')) ACT.closeSheet(); toast((plan ? 'Planned for this day' : 'Added to this day') + (keep ? ' and saved to your meals' : ''));
   },
   delFood(id) { const o = Store.day(S.date).food[id], d = S.date; Store.setDay(d, 'food.' + id, null); toast(`${o.name || 'Entry'} removed`, () => Store.setDay(d, 'food.' + id, o)); },
   act(k) {

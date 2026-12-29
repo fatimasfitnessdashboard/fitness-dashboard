@@ -2,21 +2,28 @@
 // Meals and the weekly plan live in settings (loaded from a private file), never in this code.
 // A planned meal counts only once it's ticked: ticking copies its numbers into the day, so later edits to the plan leave past days alone.
 const SLOTS = { breakfast: 'Breakfast', lunch: 'Lunch', snack: 'Snack', dinner: 'Dinner' }, NUT = ['kcal', 'protein', 'carbs', 'fat'];
+const PORT = { 0.5: 'half portion', 1.5: '1½ portions', 2: 'double portion' };
 const g0 = v => nf(v || 0), some = v => v !== null && v !== undefined;
 const F = {
   meals: s => entries(s.meals).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.o ?? 999) - (b.o ?? 999) || String(a.name).localeCompare(String(b.name))),
   meal: (s, id) => { const m = id && (s.meals || {})[id]; return m && !blank(m) ? m : null; },
+  // Options saved here, as opposed to the ones that came with the plan file (those have readable ids).
+  mine: m => !!m.mine || /^[a-z\d]{13}$/.test(m.id),
+  // The saved meal with exactly this name and these numbers, if there is one.
+  same(s, x) { const t = v => String(v ?? '').trim().toLowerCase(); return F.meals(s).find(m => t(m.name) === t(x.name) && t(m.ing) === t(x.ing) && NUT.every(k => (m[k] ?? null) === (x[k] ?? null))); },
+  // A share of a saved meal, with everything worked out from the saved numbers.
+  part(m, f) { const r = (v, d) => (v == null ? null : Math.round(v * f * d) / d); return { name: `${String(m.name).slice(0, 60)} (${PORT[f]})`, ing: m.ing ? `${PORT[f][0].toUpperCase() + PORT[f].slice(1)} of: ${m.ing}`.slice(0, 1000) : null, kcal: r(m.kcal, 1), protein: r(m.protein, 10), carbs: r(m.carbs, 10), fat: r(m.fat, 10), est: m.est || null, por: f }; },
   week: (s, w) => entries((s.menu || {})[w]).map(([key, v]) => ({ key, ...v })),
   one(s, day, key, v) {
-    const ov = Object.fromEntries(entries((day.menu || {})[key])), id = ov.own ? null : ov.meal || (v && v.meal), m = F.meal(s, id) || {}, ate = entries((day.food || {})[key]).length ? day.food[key] : null, x = { key, slot: ov.slot || (v && v.slot) || 'snack', time: v && v.time, o: v ? v.o || 0 : 500 + (ov.t || 0) / 1e13, id, extra: !v, off: !!ov.off, eaten: !!ate, swapped: !!(v && (ov.own || (ov.meal && ov.meal !== v.meal))) };
+    const ov = Object.fromEntries(entries((day.menu || {})[key])), id = ov.own ? null : ov.meal || (v && v.meal), m = F.meal(s, id) || {}, ate = entries((day.food || {})[key]).length ? day.food[key] : null, x = { key, slot: ov.slot || (v && v.slot) || 'snack', time: v && v.time, por: ov.por || 1, o: v ? v.o || 0 : 500 + (ov.t || 0) / 1e13, id, extra: !v, off: !!ov.off, eaten: !!ate, swapped: !!(v && (ov.own || (ov.meal && ov.meal !== v.meal))) };
     for (const k of ['name', 'ing', ...NUT]) x[k] = ate && some(ate[k]) ? ate[k] : some(ov[k]) ? ov[k] : m[k] ?? null;
-    if (!x.name) x.name = ov.own ? 'New meal' : 'Meal to choose'; x.est = ate ? !!ate.est : !!m.est && ov.carbs == null && ov.fat == null; x.edited = ['name', 'ing', ...NUT].some(k => some(ov[k])); return x;
+    if (!x.name) x.name = ov.own ? 'New meal' : 'Meal to choose'; x.est = ate ? !!ate.est : !!ov.est || (!!m.est && ov.carbs == null && ov.fat == null); x.edited = ['name', 'ing', ...NUT].some(k => some(ov[k])); return x;
   },
   // Everything on a day: the weekly plan with that day's changes, extras planned for it, then food logged outside the plan.
   day(s, d, day = Store.day(d)) {
     const wk = F.week(s, D.dow(d)), has = new Set(wk.map(v => v.key)), l = wk.map(v => F.one(s, day, v.key, v));
     for (const [k] of entries(day.menu)) if (!has.has(k)) { has.add(k); l.push(F.one(s, day, k, null)); }
-    for (const [k, v] of entries(day.food)) if (!has.has(k)) l.push({ key: k, slot: SLOTS[v.slot] ? v.slot : null, o: 900 + (v.t || 0) / 1e13, extra: true, loose: true, eaten: true, name: v.name || 'Food', ing: v.ing ?? null, est: !!v.est, ...Object.fromEntries(NUT.map(n => [n, v[n] ?? null])) });
+    for (const [k, v] of entries(day.food)) if (!has.has(k)) l.push({ key: k, slot: SLOTS[v.slot] ? v.slot : null, o: 900 + (v.t || 0) / 1e13, extra: true, loose: true, eaten: true, id: v.meal || null, por: 1, name: v.name || 'Food', ing: v.ing ?? null, est: !!v.est, ...Object.fromEntries(NUT.map(n => [n, v[n] ?? null])) });
     return l.sort((a, b) => a.o - b.o);
   },
   live: l => l.filter(x => !x.off || x.eaten),
@@ -60,7 +67,7 @@ const FOOD = {
     return `<section class="card" data-k="fplan"><h2>Weekly meal plan</h2><p class="mut">Changes here apply every week. To change just one day, tap the meal at the top instead.</p>${DAYS.map((n, w) => { const l = F.week(s, w).map(v => F.one(s, {}, v.key, v)).sort((a, b) => a.o - b.o), t = F.total(l); return `<details data-k="pd${w}"><summary><b>${n}</b><span class="mut">${l.length ? `${nf(t.kcal)} kcal, ${nf(t.protein)} g` : 'Nothing planned'}</span><span class="chev">${icon('down', 16)}</span></summary><div class="recs">${Object.keys(SLOTS).map(k => l.filter(x => x.slot === k).map(x => `<div class="rec" data-k="${x.key}"><button type="button" class="open" data-act="planOpen" data-arg="${w}|${x.key}"><span class="ti"><b>${esc(x.name)}</b><span>${SLOTS[k]}, ${F.nums(x)}</span></span><span class="chev r">${icon('right', 16)}</span></button></div>`).join('')).join('')}</div><div class="q">${Object.entries(SLOTS).map(([k, m]) => btn('planAdd', '+ ' + m, { cls: 'pill', arg: `${w}|${k}` })).join('')}</div></details>`; }).join('')}</section>`;
   },
   library(s) {
-    const l = F.meals(s); return `<section class="card" data-k="flib"><h2>Your meals</h2>${Object.entries(SLOTS).map(([k, n]) => { const q = l.filter(m => m.slot === k); return q.length ? `<details data-k="lb${k}"><summary><b>${n}</b><span class="mut">${q.length}</span><span class="chev">${icon('down', 16)}</span></summary><div class="recs">${q.map(m => `<div class="rec" data-k="${m.id}"><button type="button" class="open" data-act="libOpen" data-arg="${m.id}"><span class="ti"><b>${esc(m.name || 'Meal')}</b><span>${F.nums(m)}</span></span><span class="chev r">${icon('right', 16)}</span></button></div>`).join('')}</div></details>` : ''; }).join('')}${btn('libNew', icon('plus', 16) + 'New meal', { cls: 'sec' })}</section>`;
+    const l = F.meals(s); return `<section class="card" data-k="flib"><h2>Your meals</h2>${Object.entries(SLOTS).map(([k, n]) => { const q = l.filter(m => m.slot === k); q.sort((a, b) => F.mine(b) - F.mine(a)); return q.length ? `<details data-k="lb${k}"><summary><b>${n}</b><span class="mut">${q.length}</span><span class="chev">${icon('down', 16)}</span></summary><div class="recs">${q.map(m => `<div class="rec" data-k="${m.id}"><button type="button" class="open" data-act="libOpen" data-arg="${m.id}"><span class="ti"><b>${esc(m.name || 'Meal')}</b><span>${F.nums(m)}</span></span>${F.mine(m) ? '<span class="tag">Saved by you</span>' : ''}<span class="chev r">${icon('right', 16)}</span></button></div>`).join('')}</div></details>` : ''; }).join('')}${btn('libNew', icon('plus', 16) + 'New meal', { cls: 'sec' })}</section>`;
   },
   notes(s) { const l = entries(s.foodNotes).map(([k, v]) => [k, v]).sort((a, b) => (a[1].o || 0) - (b[1].o || 0)); return l.length ? `<details class="card" data-k="fnotes"><summary><h2>Notes from your plan</h2><span class="chev">${icon('down', 18)}</span></summary>${l.map(([k, v]) => `<div data-k="${k}"><b>${esc(v.title)}</b><p class="mut pre">${esc(v.text)}</p></div>`).join('')}</details>` : ''; },
   head: (t, sub) => `<div class="shh"><span class="ic" style="color:var(--c-kcal)">${icon('food', 20)}</span><span class="ti"><b>${esc(t)}</b><span>${esc(sub)}</span></span>${btn('closeSheet', icon('x', 20), { cls: 'ib', label: 'Close' })}</div>`,
@@ -71,7 +78,8 @@ const FOOD = {
   // Meals to choose from, the same kind first. `now` is what would be replaced.
   picks(s, slot, act, arg, now) {
     const all = F.meals(s).filter(m => !now || m.id !== now.id), q = S.allMeals ? all : all.filter(m => m.slot === slot), more = all.length - all.filter(m => m.slot === slot).length;
-    return `<div class="recs">${q.map(m => { const df = now && now.kcal != null && m.kcal != null ? m.kcal - now.kcal : null; return `<div class="rec" data-k="pk${m.id}"><button type="button" class="open" data-act="${act}" data-arg="${arg}|${m.id}"><span class="ti"><b>${esc(m.name || 'Meal')}</b><span>${F.nums(m)}</span></span>${df === null ? '' : `<span class="tag">${df === 0 ? 'Same' : `${df > 0 ? '+' : '−'}${nf(Math.abs(df))} kcal`}</span>`}</button></div>`; }).join('')}</div>${more && !S.allMeals ? btn('mealsAll', q.length ? 'Show all your meals' : 'Choose from all your meals', { cls: 'sec' }) : ''}`;
+    const one = m => { const df = now && now.kcal != null && m.kcal != null ? m.kcal - now.kcal : null; return `<div class="rec" data-k="pk${m.id}"><button type="button" class="open" data-act="${act}" data-arg="${arg}|${m.id}"><span class="ti"><b>${esc(m.name || 'Meal')}</b><span>${F.nums(m)}</span></span>${df === null ? '' : `<span class="tag">${df === 0 ? 'Same' : `${df > 0 ? '+' : '−'}${nf(Math.abs(df))} kcal`}</span>`}</button></div>`; }, own = q.filter(F.mine), plan = q.filter(m => !F.mine(m)), grp = (n, l) => (l.length ? `${own.length ? `<h3>${n}</h3>` : ''}<div class="recs">${l.map(one).join('')}</div>` : '');
+    return `${grp('Your saved options', own)}${grp('From your meal plan', plan)}${more && !S.allMeals ? btn('mealsAll', q.length ? 'Show all your meals' : 'Choose from all your meals', { cls: 'sec' }) : ''}`;
   },
   sheet(key) {
     const s = Store.settings(), d = S.date, [kind, a, b] = key.split('|'), future = d > D.key();
@@ -80,8 +88,10 @@ const FOOD = {
       const p = x.loose ? `day|food.${a}` : `day|menu.${a}`, dn = DAYS[D.dow(d)];
       return `<div class="sh" data-k="sh-${key}">${this.head(x.name, `${SLOTS[x.slot] || 'Also eaten'}, ${D.long(d)}`)}
         ${future ? '' : btn('eat', x.eaten ? icon('check', 16) + 'Eaten' : 'I ate this', { cls: x.eaten ? 'sec' : 'pri', arg: a, extra: `aria-pressed="${x.eaten}"` })}
+        ${F.meal(s, x.id) ? `<p class="lbl">Portion</p><div class="seg" role="group" aria-label="Portion">${[[.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']].map(([f, n]) => btn('mealPart', n, { arg: `${a}|${f}`, cls: x.por === f ? 'on' : '', label: f === 1 ? 'Full portion' : PORT[f], extra: `aria-pressed="${x.por === f}"` })).join('')}</div>` : ''}
         ${this.fields(p, x)}<p class="mut">Changes here are for this day only.</p>
-        <div class="chips">${btn('mealSave', x.extra ? 'Save to your meals' : `Use every ${dn}`, { cls: 'sec', arg: a, dis: !x.extra && !x.swapped && !x.edited })}${btn('mealOff', x.extra ? 'Delete' : 'Take off this day', { cls: 'sec', arg: a })}</div>
+        ${F.same(s, x) ? '' : `<div class="keep" data-k="keep">${btn('mealKeep', icon('plus', 16) + 'Save as a meal option', { cls: 'sec', arg: a, dis: x.kcal == null })}<p class="mut">Keeps this version in your meals, so you can pick it any time. Your weekly plan stays the same. Change the name above first if you like.</p></div>`}
+        <div class="chips">${x.extra ? '' : btn('mealSave', `Use every ${dn}`, { cls: 'sec', arg: a, dis: !x.swapped && !x.edited })}${btn('mealOff', x.extra ? 'Delete' : 'Take off this day', { cls: 'sec', arg: a })}</div>
         <h2>Swap for</h2>${this.picks(s, x.slot || 'snack', 'mealSwap', a, x)}${btn('mealOwn', 'Something else', { cls: 'sec', arg: a })}</div>`;
     }
     if (kind === 'ma') return `<div class="sh" data-k="sh-${key}">${this.head('Add to ' + SLOTS[a].toLowerCase(), D.long(d))}${this.form(a, future)}${F.meals(s).length ? `<h2>From your meals</h2><p class="mut">${future ? 'Tap one to plan it.' : 'Tap one to log it as eaten.'}</p>${this.picks(s, a, 'mealPut', a)}` : ''}</div>`;
@@ -98,16 +108,17 @@ const FOOD = {
     return `<div class="sh" data-k="sh-${key}">${this.head(`Add to ${SLOTS[b].toLowerCase()}`, `Every ${DAYS[w]}`)}${this.picks(s, b, 'planPut', `${w}|${b}`)}<p class="mut">To add something new, create it under Your meals first.</p></div>`;
   },
   gone: () => `<div class="sh" data-k="sh-gone">${FOOD.head('Not here any more', 'It was removed')}</div>`,
-  form: (slot, future) => `<div class="add mf"><label class="fld g"><span>${future ? 'Plan something new' : 'Something you ate'}</span><span class="box"><input id="nf-name" data-draft="1" maxlength="80" placeholder="Name" autocomplete="off"></span></label>${[['kcal', 'Calories', 'kcal'], ['prot', 'Protein', 'g'], ['carb', 'Carbs', 'g'], ['fat', 'Fat', 'g']].map(([k, n, u]) => `<label class="fld"><span>${n}</span><span class="box"><input id="nf-${k}" data-draft="1" inputmode="decimal" autocomplete="off"><em>${u}</em></span></label>`).join('')}${btn('addFood', future ? 'Plan it' : 'Add', { cls: 'pri', arg: slot || '' })}${!future && slot ? btn('planFood', 'Plan it for later', { cls: 'sec', arg: slot }) : ''}</div>`
+  form: (slot, future) => `<div class="add mf"><label class="fld g"><span>${future ? 'Plan something new' : 'Something you ate'}</span><span class="box"><input id="nf-name" data-draft="1" maxlength="80" placeholder="Name" autocomplete="off"></span></label>${[['kcal', 'Calories', 'kcal'], ['prot', 'Protein', 'g'], ['carb', 'Carbs', 'g'], ['fat', 'Fat', 'g']].map(([k, n, u]) => `<label class="fld"><span>${n}</span><span class="box"><input id="nf-${k}" data-draft="1" inputmode="decimal" autocomplete="off"><em>${u}</em></span></label>`).join('')}${sw('keepNew', '', !!S.keep, 'Also save as a meal option')}${btn('addFood', future ? 'Plan it' : 'Add', { cls: 'pri', arg: slot || '' })}${!future && slot ? btn('planFood', 'Plan it for later', { cls: 'sec', arg: slot }) : ''}</div>`
 };
 const btnLink = (t, v) => `<a class="lk" href="#${v}">${t}</a>`;
 // Keeps an eaten meal's saved numbers in step when it's edited for that day.
 function mealSync(path, v) {
   let m = /^menu\.([\w:-]+)\.(name|ing|kcal|protein|carbs|fat)$/.exec(path); const d = S.date;
   if (m) { const day = Store.day(d), f = entries((day.food || {})[m[1]]).length; if (f) { const x = F.day(Store.settings(), d, { ...day, food: null }).find(q => q.key === m[1]); Store.setDay(d, `food.${m[1]}`, { [m[2]]: v ?? (x ? x[m[2]] : null), ...(/carbs|fat/.test(m[2]) ? { est: null } : {}) }); } }
+  if (m && /carbs|fat/.test(m[2]) && ((Store.day(d).menu || {})[m[1]] || {}).est) Store.setDay(d, `menu.${m[1]}.est`, null);
   m = /^food\.([\w:-]+)\.(carbs|fat)$/.exec(path); if (m && Store.day(d).food?.[m[1]]?.est) Store.setDay(d, `food.${m[1]}.est`, null);
 }
-const itemOf = k => F.day(Store.settings(), S.date).find(x => x.key === k), CLR = { own: null, off: null, name: null, ing: null, kcal: null, protein: null, carbs: null, fat: null };
+const itemOf = k => F.day(Store.settings(), S.date).find(x => x.key === k), CLR = { own: null, off: null, name: null, ing: null, kcal: null, protein: null, carbs: null, fat: null, est: null, por: null };
 // Undo puts back exactly what the day held for this meal.
 const mealUndo = k => { const d = S.date, o = Store.day(d), a = (o.menu || {})[k], b = (o.food || {})[k]; return () => { Store.setDay(d, 'menu.' + k, null); Store.setDay(d, 'food.' + k, null); if (!blank(a ?? null)) Store.setDay(d, 'menu.' + k, a); if (!blank(b ?? null)) Store.setDay(d, 'food.' + k, b); }; };
 const mealSwap = (k, ov) => { const x = itemOf(k), was = mealUndo(k), t = ((Store.day(S.date).food || {})[k] || {}).t; Store.setDay(S.date, 'menu.' + k, { ...CLR, slot: x.slot || 'snack', ...(x.loose ? { t: t || Date.now() } : {}), ...ov }); if (x.eaten) { const y = F.one(Store.settings(), { menu: Store.day(S.date).menu }, k, F.week(Store.settings(), D.dow(S.date)).find(v => v.key === k)); Store.setDay(S.date, 'food.' + k, { ...F.snap(y), t }); } return was; };
@@ -122,12 +133,12 @@ Object.assign(ACT, {
   mealOwn(k) { mealSwap(k, { meal: null, own: true, name: 'New meal' }); render(); $('#sheet .sh').scrollTop = 0; const e = $('#sheet input'); if (e) { e.focus(); e.select(); } },
   mealOff(k) { const x = itemOf(k), u = mealUndo(k); ACT.closeSheet(); Store.setDay(S.date, 'food.' + k, null); Store.setDay(S.date, 'menu.' + k, x.extra ? null : { off: true }); toast(x.extra ? `${x.name} deleted` : `${x.name} taken off this day`, u); },
   mealBack() { for (const x of F.day(Store.settings(), S.date)) if (x.off) Store.setDay(S.date, `menu.${x.key}.off`, null); },
-  mealPut(a) { const [slot, id] = a.split('|'), s = Store.settings(), k = uid(), m = F.meal(s, id); ACT.closeSheet(); if (S.date > D.key()) Store.setDay(S.date, 'menu.' + k, { slot, meal: id, t: Date.now() }); else Store.setDay(S.date, 'food.' + k, { ...F.snap({ ...m, slot }), t: Date.now() }); const d = S.date; toast(`${m.name} added`, () => { Store.setDay(d, 'food.' + k, null); Store.setDay(d, 'menu.' + k, null); }); },
+  mealPut(a) { const [slot, id] = a.split('|'), s = Store.settings(), k = uid(), m = F.meal(s, id); ACT.closeSheet(); if (S.date > D.key()) Store.setDay(S.date, 'menu.' + k, { slot, meal: id, t: Date.now() }); else Store.setDay(S.date, 'food.' + k, { ...F.snap({ ...m, slot }), meal: id, t: Date.now() }); const d = S.date; toast(`${m.name} added`, () => { Store.setDay(d, 'food.' + k, null); Store.setDay(d, 'menu.' + k, null); }); },
   planFood(slot) { ACT.addFood(slot, null, true); },
   // Makes this day's version the one for every week. Edited numbers become a meal of their own.
   mealSave(k) {
     const s = Store.settings(), x = itemOf(k), w = D.dow(S.date), old = x.extra ? null : F.week(s, w).find(v => v.key === k).meal; let id = x.id;
-    const made = x.extra || !id || x.edited; if (made) { id = uid(); const { slot, name, ing, kcal, protein, carbs, fat, est } = F.snap(x); Store.set('meals.' + id, { slot: slot || 'snack', name, ing, kcal, protein, carbs, fat, est, o: Math.max(0, ...F.meals(s).map(m => m.o || 0)) + 1 }); }
+    const like = F.same(s, x), made = !like && (x.extra || !id || x.edited); if (like) id = like.id; if (made) { id = uid(); const { slot, name, ing, kcal, protein, carbs, fat, est } = F.snap(x); Store.set('meals.' + id, { mine: true, slot: slot || 'snack', name, ing, kcal, protein, carbs, fat, est, o: Math.max(0, ...F.meals(s).map(m => m.o || 0)) + 1 }); }
     if (!x.extra) { Store.set(`menu.${w}.${k}.meal`, id); if (x.edited || x.swapped) Store.setDay(S.date, 'menu.' + k, { ...CLR, meal: null }); }
     toast(x.extra ? 'Saved to your meals' : `${x.name} is now on every ${DAYS[w]}`, () => { if (!x.extra) Store.set(`menu.${w}.${k}.meal`, old); if (made) Store.set('meals.' + id, null); });
   },
@@ -135,7 +146,15 @@ Object.assign(ACT, {
   planPut(a) { const [w, slot, id] = a.split('|'), k = uid(); ACT.closeSheet(); Store.set(`menu.${w}.${k}`, { slot, meal: id, o: 100 + F.week(Store.settings(), w).length }); toast(`Added to every ${DAYS[w]}`, () => Store.set(`menu.${w}.${k}`, null)); },
   planDel(a) { const [w, k] = a.split('|'), o = Store.settings().menu[w][k]; ACT.closeSheet(); Store.set(`menu.${w}.${k}`, null); toast(`Removed from every ${DAYS[w]}`, () => Store.set(`menu.${w}.${k}`, o)); },
   planAll(a) { const [w, k] = a.split('|'), s = Store.settings(), v = s.menu[w][k], was = s.menu, put = f => Store.patch('app/settings', { menu: Object.fromEntries(DAYS.map((_, i) => [i, { [k]: f(i) }])) }); const { slot, meal, time = null, o = 0 } = v; put(() => ({ slot, meal, time, o })); toast('On your plan every day', () => put(i => { const q = (was[i] || {})[k]; return blank(q ?? null) ? null : { time: null, ...q }; })); },
-  libNew() { const id = uid(); Store.set('meals.' + id, { name: 'New meal', slot: 'dinner', o: Math.max(0, ...F.meals(Store.settings()).map(m => m.o || 0)) + 1 }); ACT.open('ml|' + id); const e = $('#sheet input'); if (e) { e.focus(); e.select(); } },
+  keepNew() { S.keep = !S.keep; draw(); },
+  mealPart(a) { const [k, f] = a.split('|'), x = itemOf(k), m = x && F.meal(Store.settings(), x.id); if (!m || (x.por === +f && !x.edited)) return; const u = mealSwap(k, { meal: x.id, ...(+f === 1 ? {} : F.part(m, +f)) }); if (x.edited && x.por === 1) toast('Your typed numbers were replaced', u); },
+  // Saves this version as a new option and leaves the weekly plan alone.
+  mealKeep(k) {
+    const x = itemOf(k), s = Store.settings(), sn = F.snap(x), id = uid(); let name = String(x.name).trim(); if (F.meals(s).some(m => String(m.name).trim().toLowerCase() === name.toLowerCase())) name = `${name.slice(0, 62)}, ${nf(x.kcal || 0)} kcal`;
+    const u = mealUndo(k); Store.set('meals.' + id, { ...sn, slot: SLOTS[x.slot] ? x.slot : 'snack', name, mine: true, o: Math.max(0, ...F.meals(s).map(m => m.o || 0)) + 1 }); if (SLOTS[x.slot]) mealSwap(k, { meal: id });
+    toast(`Saved as “${name}”`, () => { u(); Store.set('meals.' + id, null); });
+  },
+  libNew() { const id = uid(); Store.set('meals.' + id, { name: 'New meal', slot: 'dinner', mine: true, o: Math.max(0, ...F.meals(Store.settings()).map(m => m.o || 0)) + 1 }); ACT.open('ml|' + id); const e = $('#sheet input'); if (e) { e.focus(); e.select(); } },
   libSlot(a) { const [id, k] = a.split('|'); Store.set(`meals.${id}.slot`, k); },
   libDel(id) {
     const s = Store.settings(), m = s.meals[id], at = DAYS.flatMap((n, w) => F.week(s, w).filter(v => v.meal === id).map(v => [w, v.key, s.menu[w][v.key]]));
