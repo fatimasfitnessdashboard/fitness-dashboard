@@ -31,7 +31,9 @@ const TODAY = {
   nudge(s, days, t) {
     if (!self.CLOUD) return '';
     const cf = Cloud.st.conflicts.length, first = Object.keys(days).filter(k => C.logged(days[k])).sort()[0], from = s.lastBackup ? D.key(new Date(s.lastBackup)) : first, n = from ? D.diff(from, t) : 0;
+    const lw = D.add(D.week(t)[0], -7), wk = s.seenWeek !== lw && D.week(lw).some(k => C.logged(days[k]));
     return (cf ? `<div class="note nud" data-k="cf"><span>${cf} ${cf === 1 ? 'value was' : 'values were'} changed on both devices.</span>${btn('review', 'Review', { cls: 'sec' })}</div>` : '')
+      + (wk ? `<div class="note nud" data-k="wks"><span>Your summary for last week is ready.</span>${btn('weekSum', 'See it', { cls: 'sec', arg: lw })}${btn('weekHide', icon('x', 18), { cls: 'ib', arg: lw, label: 'Hide' })}</div>` : '')
       + (n >= 7 ? `<div class="note nud" data-k="nudge"><span>${s.lastBackup ? `Your last backup file was ${n} days ago.` : 'You haven’t saved a backup file yet.'}</span>${btn('export', 'Back up', { cls: 'pri' })}</div>` : '');
   },
   lastBackup: s => (self.CLOUD ? `<p class="plan foot" data-k="lb">Last backup file: ${s.lastBackup ? esc(D.fmt(D.key(new Date(s.lastBackup)), { day: 'numeric', month: 'long', year: 'numeric' })) : 'none yet'}</p>` : ''),

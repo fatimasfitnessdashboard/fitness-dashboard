@@ -1,5 +1,5 @@
 // Shell: navigation, header, events, start-up.
-const VIEWS = { today: ['Today', TODAY, 'today'], train: ['Training', TRAIN, 'train'], food: ['Food', FOOD, 'food'], body: ['Body', BODYV, 'body'], history: ['History', HIST, 'history'], setup: ['Settings', SETUP, 'setup'] };
+const VIEWS = { today: ['Today', TODAY, 'today'], train: ['Training', TRAIN, 'train'], food: ['Food', FOOD, 'food'], body: ['Body', BODYV, 'body'], history: ['Progress', PROG, 'progress'], setup: ['Settings', SETUP, 'setup'] };
 let today = D.key(), problem = null, raf = 0;
 
 function header() {
@@ -24,7 +24,7 @@ function render() {
     return;
   }
   if (self.CLOUD && !Object.keys(Store.backup().settings).length && !Object.keys(Store.days()).length && !S.skip) { morph(m, welcome()); return; }
-  if (S.view === 'body') S.cw = Math.min(m.clientWidth, 1200) - (innerWidth >= 700 ? 86 : 62);
+  if (S.view === 'body' || S.view === 'history') S.cw = Math.min(m.clientWidth, 1200) - (innerWidth >= 700 ? 86 : 62);
   morph(m, `<div class="view" data-k="v-${S.view}">${VIEWS[S.view][1].html()}</div>`); sheet(); if (S.view === 'body') BODYV.after(); if (self.CLOUD) P.fill();
 }
 // The panel that slides up over Today. The page behind it can't be used until it closes.

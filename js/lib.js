@@ -42,6 +42,7 @@ const ICON = {
   camera: '<path d="M4 8.500h3.500L9 6h6l1.500 2.500H20V19H4z"/><circle cx="12" cy="13.500" r="3.300"/>',
   today: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
   body: '<circle cx="12" cy="5" r="2.5"/><path d="M7 10.5c3-1.3 7-1.3 10 0M9.5 10l.7 5L9 21M14.5 10l-.7 5L15 21M10.2 15h3.600"/>',
+  progress: '<path d="M4 20V4M4 20h16.500"/><path d="m7.500 14.500 4-4.500 3 3 5-6.500"/>',
   history: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>',
   setup: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   left: '<path d="M14.500 6 8.500 12l6 6"/>', right: '<path d="m9.500 6 6 6-6 6"/>',

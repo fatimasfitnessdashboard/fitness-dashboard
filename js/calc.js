@@ -6,7 +6,7 @@ const HCOL = { kcal: 'var(--c-kcal)', protein: 'var(--c-protein)', water: 'var(-
 const BODY = {
   weight: { n: 'Weight', t: 'weight', lo: 30, hi: 250 }, waist: { n: 'Waist', t: 'len', lo: 40, hi: 200 }, hip: { n: 'Hips', t: 'len', lo: 50, hi: 220 },
   thigh: { n: 'Thigh', t: 'len', lo: 25, hi: 120 }, arm: { n: 'Arm', t: 'len', lo: 12, hi: 80 }, chest: { n: 'Chest', t: 'len', lo: 50, hi: 200 },
-  fat: { n: 'Body fat', t: 'pct', lo: 5, hi: 65 }, lean: { n: 'Lean mass', t: 'weight', lo: 20, hi: 150 }
+  fat: { n: 'Body fat', t: 'pct', lo: 5, hi: 65 }, muscle: { n: 'Muscle mass', t: 'weight', lo: 10, hi: 120 }, lean: { n: 'Lean mass', t: 'weight', lo: 20, hi: 150 }
 };
 const CARDS = { food: 'Food', water: 'Water', workout: 'Training', steps: 'Steps', cal: 'Activity calendar', habits: 'Habit tracker', supps: 'Supplements', shop: 'Groceries', weight: 'Weight', sleep: 'Sleep and recovery', note: 'Notes' };
 const WIDE = ['cal', 'habits'];
