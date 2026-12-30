@@ -87,6 +87,7 @@ function commit(el) {
   else if (r.scope === 'goal') Store.set(`goals.${t}.${r.path}`, r.v);
   else Store.setDay(k, r.path, r.v);
   const w = /^lifts\.(\w+)\.ex\./.exec(r.path); if (w && r.scope === 'day') tally(w[1]); if (r.scope === 'day') mealSync(r.path, r.v);
+  if (r.path === 'body.musc' && (Store.day(k).body || {}).muscle != null) Store.setDay(k, 'body.muscle', null); // An older entry in kg gives way to the percentage.
   const ml = /^meals\.([\w:-]+)\.(carbs|fat)$/.exec(r.path); if (ml && r.scope === 'set' && (Store.settings().meals[ml[1]] || {}).est) Store.set(`meals.${ml[1]}.est`, null);
   return null;
 }

@@ -6,7 +6,7 @@ const HCOL = { kcal: 'var(--c-kcal)', protein: 'var(--c-protein)', water: 'var(-
 const BODY = {
   weight: { n: 'Weight', t: 'weight', lo: 30, hi: 250 }, waist: { n: 'Waist', t: 'len', lo: 40, hi: 200 }, hip: { n: 'Hips', t: 'len', lo: 50, hi: 220 },
   thigh: { n: 'Thigh', t: 'len', lo: 25, hi: 120 }, arm: { n: 'Arm', t: 'len', lo: 12, hi: 80 }, chest: { n: 'Chest', t: 'len', lo: 50, hi: 200 },
-  fat: { n: 'Body fat', t: 'pct', lo: 5, hi: 65 }, muscle: { n: 'Muscle mass', t: 'weight', lo: 10, hi: 120 }, lean: { n: 'Lean mass', t: 'weight', lo: 20, hi: 150 }
+  fat: { n: 'Body fat', t: 'pct', lo: 5, hi: 65 }, musc: { n: 'Muscle mass', t: 'pct', lo: 10, hi: 90 }, lean: { n: 'Lean mass', t: 'weight', lo: 20, hi: 150 }
 };
 const CARDS = { food: 'Food', water: 'Water', workout: 'Training', steps: 'Steps', cal: 'Activity calendar', habits: 'Habit tracker', supps: 'Supplements', shop: 'Groceries', weight: 'Weight', sleep: 'Sleep and recovery', note: 'Notes' };
 const WIDE = ['cal', 'habits'];
@@ -61,13 +61,15 @@ const C = {
   logged: day => !!(day && (day.steps != null || entries(day.lifts).length || entries(day.photos).length || day.note || entries(day.tread).length || entries(day.well).length || entries(day.habits).length || C.acts(day).length || entries(day.water).length || entries(day.food).length || entries(day.body).length || entries(day.supps).some(([, v]) => v))),
   sessions: (days, d) => D.week(d).reduce((t, k) => t + C.acts(days[k] || {}).filter(a => STRENGTH.includes(a)).length, 0),
   // Lean mass is worked out from weight and body fat of the same day unless typed in.
-  bodyVal(day, m) {
+  // Muscle is a share of body weight. Older entries hold kg (muscle), turned into a share with that day's weight, or the last one before it (w).
+  bodyVal(day, m, w) {
     const b = (day && day.body) || {};
     if (b[m] != null) return b[m];
     if (m === 'lean' && b.weight != null && b.fat != null) return b.weight * (1 - b.fat / 100);
+    if (m === 'musc' && b.muscle != null) { const g = b.weight ?? w, v = g ? b.muscle / g * 100 : null; return v > 0 && v < 100 ? v : null; }
     return null;
   },
-  series: (days, m) => Object.keys(days).sort().map(k => ({ k, v: C.bodyVal(days[k], m) })).filter(p => p.v != null),
+  series(days, m) { let w; return Object.keys(days).sort().map(k => { w = ((days[k] || {}).body || {}).weight ?? w; return { k, v: C.bodyVal(days[k], m, w) }; }).filter(p => p.v != null); },
   latest: (ser, d) => ser.filter(p => p.k <= d).pop() || null,
   avg(ser, to, n = 7) { const from = D.add(to, 1 - n), v = ser.filter(p => p.k >= from && p.k <= to).map(p => p.v); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; },
   groups(ser, fn) { const m = new Map(); for (const p of ser) { const k = fn(p.k); (m.get(k) || m.set(k, []).get(k)).push(p.v); } return [...m].map(([k, v]) => ({ k, v: v.reduce((a, b) => a + b, 0) / v.length, n: v.length })); },
