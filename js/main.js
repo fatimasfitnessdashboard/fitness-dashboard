@@ -1,5 +1,5 @@
 // Shell: navigation, header, events, start-up.
-const VIEWS = { today: ['Today', TODAY, 'today'], train: ['Training', TRAIN, 'train'], food: ['Food', FOOD, 'food'], body: ['Body', BODYV, 'body'], history: ['Progress', PROG, 'progress'], setup: ['Settings', SETUP, 'setup'] };
+const VIEWS = { today: ['Today', TODAY, 'today'], train: ['Training', TRAIN, 'train'], food: ['Food', FOOD, 'food'], body: ['Body', BODYV, 'body'], history: ['Progress', PROG, 'progress'], skin: ['Skincare', SKIN, 'skin'], setup: ['Settings', SETUP, 'setup'] };
 let today = D.key(), problem = null, raf = 0;
 
 function header() {
@@ -30,7 +30,7 @@ function render() {
 // The panel that slides up over Today. The page behind it can't be used until it closes.
 function sheet() {
   const e = $('#sheet'), on = !!S.sheet && Store.ready() && !document.body.classList.contains('out');
-  if (!on) S.sheet = null; morph(e, !on ? '' : /^(ex|sum)\|/.test(S.sheet) ? TRAIN.sheet(S.sheet) : /^m[ilawn]\|/.test(S.sheet) ? FOOD.sheet(S.sheet) : /^g[ai]\|/.test(S.sheet) ? SHOP.sheet(S.sheet) : /^su\|/.test(S.sheet) ? TODAY.suppSheet(S.sheet.slice(3)) : /^tr\|/.test(S.sheet) ? TODAY.treadSheet(...S.sheet.split('|').slice(1)) : /^ph\|/.test(S.sheet) ? P.sheet(S.sheet.slice(3)) : TODAY.sheet()); e.hidden = !on; $('#app').inert = on;
+  if (!on) S.sheet = null; morph(e, !on ? '' : /^(ex|sum)\|/.test(S.sheet) ? TRAIN.sheet(S.sheet) : /^m[ilawn]\|/.test(S.sheet) ? FOOD.sheet(S.sheet) : /^g[ai]\|/.test(S.sheet) ? SHOP.sheet(S.sheet) : /^sk\|/.test(S.sheet) ? SKIN.sheet(S.sheet) : /^su\|/.test(S.sheet) ? TODAY.suppSheet(S.sheet.slice(3)) : /^tr\|/.test(S.sheet) ? TODAY.treadSheet(...S.sheet.split('|').slice(1)) : /^ph\|/.test(S.sheet) ? P.sheet(S.sheet.slice(3)) : TODAY.sheet()); e.hidden = !on; $('#app').inert = on;
 }
 // Opened from the Home Screen, iOS can report a page height that leaves out the status bar and
 // leaves an empty strip under the tabs. When only that much is missing, use the full screen height.
